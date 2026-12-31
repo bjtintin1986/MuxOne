@@ -1,7 +1,7 @@
 {
-  "version": "1.4.1",
+  "version": "1.4.2",
   "channel": "release",
-  "notes": "MuxOne 1.4.1: refresh expired MiniMax Code tokens when reading balances.",
+  "notes": "MuxOne 1.4.2: redesigned channel management tab and account reordering.",
   "files": [
     "muxone_server.py",
     "muxone_providers.py",

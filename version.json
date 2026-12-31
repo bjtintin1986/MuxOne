@@ -1,7 +1,7 @@
 {
-  "version": "1.1.0",
+  "version": "1.1.1",
   "channel": "release",
-  "notes": "MuxOne 1.1.0: add release-channel auto update.",
+  "notes": "MuxOne 1.1.1: domestic update mirrors (CNB, GitCode, Gitee), three-license compliance and project description.",
   "files": [
     "muxone_server.py",
     "muxone_providers.py",
@@ -11,6 +11,12 @@
     "trae_aes.py",
     "dashboard.html",
     "version.json",
+    "README.md",
+    "LICENSE",
+    "LICENSE-APACHE-2.0",
+    "LICENSE-GPL-3.0",
+    "LICENSE-MIT",
+    "THIRD_PARTY_NOTICES.md",
     "dsh-plugin/index.js",
     "dsh-plugin/client.js",
     "dsh-plugin/package.json",

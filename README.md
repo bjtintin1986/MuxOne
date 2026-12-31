@@ -1,5 +1,7 @@
 # MuxOne
 
+**MuxOne · 多模型聚合网关 —— Windows 本地 AI 渠道路由与账号池管理，OpenAI 兼容 API 与 DeepSeek Harness 模型中心插件（4 个渠道，单进程服务，三重许可）**
+
 MuxOne 是一个独立的多渠道路由网关：对外提供 OpenAI 兼容的 `/v1/models` 与 `/v1/chat/completions`，内部按渠道拆分账号、模型和调用路径。
 
 支持四个彼此独立的渠道：
@@ -36,6 +38,12 @@ python muxone_server.py --port 8792
 - `MiniMax Code (MuxOne)` → `http://127.0.0.1:8792/v1`
 - `曙光 (MuxOne)` → `http://127.0.0.1:8792/v1`
 
+## 自动更新
+
+MuxOne 每隔 6 小时检查一次更新，优先从国内镜像读取 `version.json` 与文件：**CNB → GitCode → Gitee → GitHub**。下载后自动备份到 `.update-backup`、原子替换文件并重启。设置 `MUXONE_UPDATE_BASE` 可指向自建镜像，设置 `MUXONE_AUTO_UPDATE=0` 可关闭后台检查。
+
 ## 许可
 
-MuxOne 采用三重许可：GPL-3.0-or-later、Apache-2.0 或 MIT，任选其一。
+MuxOne 采用三重许可：GPL-3.0-or-later、Apache-2.0、MIT。三项许可必须同时遵守，**不得任选其一**。
+
+SPDX-License-Identifier: `GPL-3.0-or-later AND Apache-2.0 AND MIT`

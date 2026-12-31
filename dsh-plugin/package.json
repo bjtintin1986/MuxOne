@@ -1,8 +1,8 @@
 {
   "name": "dsh-muxone",
-  "version": "0.2.0",
-  "description": "DSH 插件：在设置页按渠道展示 MuxOne 统一网关的四个渠道分组与状态。",
-  "license": "GPL-3.0-or-later OR Apache-2.0 OR MIT",
+  "version": "0.3.0",
+  "description": "DSH 插件：在设置页按渠道展示 MuxOne 统一网关的四个渠道分组与状态，并提供更新检查与安装入口。",
+  "license": "GPL-3.0-or-later AND Apache-2.0 AND MIT",
   "type": "module",
   "main": "index.js",
   "exports": {

@@ -21,7 +21,7 @@ from pathlib import Path
 import muxone_providers as mp
 import muxone_updater as updater
 
-VERSION = "1.1.0"
+VERSION = "1.1.1"
 ROOT = Path(__file__).resolve().parent
 ACCOUNTS_DIR = ROOT / "accounts"
 SCNET_PATH = ACCOUNTS_DIR / "scnet-keys.json"

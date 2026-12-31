@@ -5,6 +5,10 @@ MuxOne is a standalone project.  It shares no process, storage or backend
 with scnet2api-hub or dsh-scnet-gateway.
 """
 import argparse
+import base64
+import email.utils
+import hashlib
+import hmac
 import json
 import os
 import re
@@ -15,6 +19,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -23,12 +28,16 @@ import muxone_updater as updater
 import muxone_usage as usage_stats
 import muxone_balances as balances
 
-VERSION = "1.4.2"
+VERSION = "1.4.3"
 ROOT = Path(__file__).resolve().parent
 ACCOUNTS_DIR = ROOT / "accounts"
 SCNET_PATH = ACCOUNTS_DIR / "scnet-keys.json"
 SCNET_BASE = "https://api.scnet.cn/api/llm/v1"
 DEFAULT_PORT = 8792
+LOOMY_ACCOUNT_BASE = "https://account.xfinfr.com"
+LOOMY_ACCESS_KEY_ID = "2thryby66wxi53sk"
+LOOMY_ACCESS_KEY_SECRET = "zsak6eadrbawz683wf5r3m2snrwj868r"
+LOOMY_APP_ID = "GM3LOOMY"
 
 SCNET_FALLBACK = [
     ("SCNet-Max", 1048576, 131072),
@@ -267,6 +276,78 @@ def all_models():
     return models
 
 
+def _loomy_account_post(path, param):
+    body = {
+        "base": {
+            "appid": LOOMY_APP_ID,
+            "modelid": "Web",
+            "version": "1.0.0",
+            "devid": "web",
+            "ua": "Loomy|Desktop|Electron|macOS",
+            "traceid": uuid.uuid4().hex,
+        },
+        "param": param,
+    }
+    serialized = json.dumps(body, ensure_ascii=False, separators=(",", ":"))
+    date = email.utils.formatdate(usegmt=True)
+    nonce = str(uuid.uuid4())
+    content_type = "application/json"
+    md5 = base64.b64encode(hashlib.md5(serialized.encode("utf-8")).digest()).decode()
+    string_to_sign = "\n".join(["POST", path, "", md5, content_type, date, nonce, "", ""])
+    signature = base64.b64encode(hmac.new(LOOMY_ACCESS_KEY_SECRET.encode("utf-8"), string_to_sign.encode("utf-8"), hashlib.sha1).digest()).decode()
+    req = urllib.request.Request(
+        LOOMY_ACCOUNT_BASE + path,
+        data=serialized.encode("utf-8"),
+        headers={
+            "Authorization": "account %s:%s" % (LOOMY_ACCESS_KEY_ID, signature),
+            "Date": date,
+            "Nonce": nonce,
+            "Content-Type": content_type,
+            "Content-MD5": md5,
+        },
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        payload = json.loads(resp.read().decode("utf-8", "replace"))
+    if str(payload.get("code") or "") != "000000":
+        raise RuntimeError(str(payload.get("desc") or payload.get("message") or "Loomy 账号请求失败"))
+    return payload.get("data")
+
+
+def _loomy_login_page():
+    return """<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Loomy 登录 - MuxOne</title>
+<style>
+body{margin:0;background:#f3f6fb;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:#0f172a}
+main{max-width:420px;margin:60px auto;background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:28px;box-shadow:0 18px 50px rgba(15,23,42,.08)}
+h1{margin:0 0 8px;font-size:20px}p{margin:0 0 22px;color:#64748b;font-size:13px;line-height:1.6}
+label{display:block;font-size:12px;color:#64748b;margin:14px 0 6px}
+input{width:100%;box-sizing:border-box;border:1px solid #cbd5e1;border-radius:8px;padding:11px 12px;font-size:15px;outline:none}
+input:focus{border-color:#38bdf8;box-shadow:0 0 0 3px rgba(56,189,248,.16)}
+button{width:100%;margin-top:18px;border:0;border-radius:8px;padding:11px;font-size:14px;font-weight:700;cursor:pointer;background:#0ea5e9;color:#fff}
+button:disabled{opacity:.55;cursor:default}.row{display:flex;gap:10px}.row input{flex:1}.row button{flex:0 0 108px;margin-top:0}
+#msg{margin-top:14px;font-size:13px;color:#64748b;min-height:18px}#msg.ok{color:#16a34a}#msg.err{color:#dc2626}
+</style></head><body><main>
+<h1>Loomy 浏览登录</h1><p>输入手机号获取验证码，登录成功后会自动把账号加入 MuxOne。</p>
+<div id="phoneStep">
+  <label for="phone">手机号</label>
+  <div class="row"><input id="phone" inputmode="numeric" placeholder="11 位手机号" maxlength="11"><button id="send" onclick="sendCode()">获取验证码</button></div>
+</div>
+<div id="codeStep" style="display:none">
+  <label for="code">验证码</label>
+  <div class="row"><input id="code" inputmode="numeric" placeholder="6 位验证码" maxlength="6"><button id="login" onclick="verifyCode()">登录</button></div>
+</div>
+<div id="msg"></div>
+</main><script>
+let msgid='';
+function say(t,ok){const m=document.getElementById('msg');m.textContent=t;m.className=ok===true?'ok':ok===false?'err':''}
+async function post(path,body){const r=await fetch(path,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});return r.json().catch(()=>({}))}
+async function sendCode(){const phone=document.getElementById('phone').value.trim();if(!/^1\\d{10}$/.test(phone)){say('请输入 11 位手机号',false);return}const btn=document.getElementById('send');btn.disabled=true;say('正在发送验证码…');try{const r=await post('/api/channels/login/loomy/send',{phone});if(!r.ok)throw new Error(r.error||'发送失败');msgid=r.msgid||'';document.getElementById('codeStep').style.display='block';say('验证码已发送，请查看手机短信',true)}catch(e){say(e.message,false)}finally{btn.disabled=false}}
+async function verifyCode(){const phone=document.getElementById('phone').value.trim();const code=document.getElementById('code').value.trim();if(!/^\\d{4,8}$/.test(code)){say('请输入验证码',false);return}const btn=document.getElementById('login');btn.disabled=true;say('正在登录…');try{const r=await post('/api/channels/login/loomy/verify',{phone,code,msgid});if(!r.ok)throw new Error(r.error||'登录失败');say('登录成功，可以关闭此页面并返回 DSH',true)}catch(e){say(e.message,false)}finally{btn.disabled=false}}
+</script></body></html>"""
+
+
 def split_model(model):
     if isinstance(model, str) and "/" in model:
         provider, submodel = model.split("/", 1)
@@ -446,6 +527,24 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(200, {"object": "list", "data": all_models()})
         if path == "/api/channels":
             return self.send_json(200, {"ok": True, "channels": channel_list()})
+        if path == "/api/channels/models":
+            provider = (query.get("provider") or [""])[0]
+            if provider == "scnet":
+                models = [
+                    {"id": m.get("raw_id") or m["id"], "name": m.get("raw_id") or m["id"],
+                     "contextWindow": m.get("context_length"), "maxTokens": m.get("max_output_tokens")}
+                    for m in scnet_model_list()
+                ]
+            elif provider in mp.PROVIDER_META:
+                models = [
+                    {"id": m.get("raw_id") or m["id"], "name": m.get("name") or m.get("raw_id") or m["id"],
+                     "contextWindow": m.get("context_length"), "maxTokens": m.get("max_output_tokens")}
+                    for m in mp.build_models(include_unconnected=True)
+                    if m.get("provider") == provider
+                ]
+            else:
+                return self.send_json(404, {"ok": False, "error": "未知渠道"})
+            return self.send_json(200, {"ok": True, "provider": provider, "models": models})
         if path == "/api/channels/accounts":
             provider = (query.get("provider") or [""])[0]
             if provider == "scnet":
@@ -498,6 +597,15 @@ class Handler(BaseHTTPRequestHandler):
                                         "channels": channel_list(), "models": all_models()})
         if path == "/api/logs":
             return self.send_json(200, {"ok": True, "logs": [], "count": 0})
+        if path == "/loomy/login":
+            html = _loomy_login_page().encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(html)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(html)
+            return
         return self.send_json(404, {"error": {"message": "not found"}})
 
     def do_POST(self):
@@ -531,6 +639,60 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_json(500, {"ok": False, "error": str(exc)})
                 return self.send_json(200, {"ok": True, **started})
             return self.send_json(400, {"ok": False, "error": "这个渠道暂不支持设备码登录，请粘贴 access token"})
+        if path == "/api/channels/login/trae/complete":
+            try:
+                refresh_token = str(body.get("refreshToken") or "").strip()
+                access_token = str(body.get("accessToken") or "").strip()
+                extra = {key: str(body.get(key) or "") for key in ("uid", "machineId", "deviceId") if body.get(key)}
+                if refresh_token:
+                    probe = {"refreshToken": refresh_token, **extra}
+                    if mp._trae_refresh(probe):
+                        access_token = str(probe.get("token") or "") or access_token
+                if not access_token:
+                    return self.send_json(400, {"ok": False, "error": "TRAE 登录未返回可用凭据"})
+                mp.add_account("trae", access_token, str(body.get("name") or ""), refresh_token, extra)
+                return self.send_json(200, {"ok": True})
+            except Exception as exc:
+                return self.send_json(400, {"ok": False, "error": str(exc)})
+        if path == "/api/channels/login/loomy/complete":
+            try:
+                token = str(body.get("token") or "").strip()
+                if not token:
+                    return self.send_json(400, {"ok": False, "error": "未找到 Loomy 登录令牌"})
+                balances._loomy_balance({"token": token})
+                mp.add_account("loomy", token, str(body.get("name") or "Loomy"))
+                return self.send_json(200, {"ok": True})
+            except Exception as exc:
+                return self.send_json(400, {"ok": False, "error": str(exc)})
+        if path == "/api/channels/login/loomy/send":
+            try:
+                phone = str(body.get("phone") or "").strip()
+                if not re.fullmatch(r"1\d{10}", phone):
+                    return self.send_json(400, {"ok": False, "error": "请输入 11 位手机号"})
+                data = _loomy_account_post("/login/phone/sendMsgCode", {"ccode": "86", "phone": phone, "expire": 300})
+                msgid = str((data or {}).get("msgid") or "")
+                if not msgid:
+                    return self.send_json(400, {"ok": False, "error": "Loomy 未返回短信 msgid"})
+                return self.send_json(200, {"ok": True, "msgid": msgid})
+            except Exception as exc:
+                return self.send_json(400, {"ok": False, "error": str(exc)})
+        if path == "/api/channels/login/loomy/verify":
+            try:
+                phone = str(body.get("phone") or "").strip()
+                code = str(body.get("code") or "").strip()
+                msgid = str(body.get("msgid") or "").strip()
+                if not phone or not code or not msgid:
+                    return self.send_json(400, {"ok": False, "error": "手机号、验证码或 msgid 缺失"})
+                data = _loomy_account_post("/login/phone/checkCode", {
+                    "ccode": "86", "phone": phone, "mcode": code, "msgid": msgid, "expire": 1209600,
+                })
+                session = str((data or {}).get("session") or "")
+                if not session:
+                    return self.send_json(400, {"ok": False, "error": "Loomy 登录响应缺少 session"})
+                mp.add_account("loomy", session, "Loomy")
+                return self.send_json(200, {"ok": True})
+            except Exception as exc:
+                return self.send_json(400, {"ok": False, "error": str(exc)})
         if path == "/api/logs/clear":
             return self.send_json(200, {"ok": True})
         if path == "/api/shutdown":

@@ -49,6 +49,32 @@ function createHandler() {
         const { status, payload } = await gatewayJson("/api/channels");
         return send(res, status, payload);
       }
+      if (method === "GET" && route === "/accounts") {
+        const { status, payload } = await gatewayJson("/api/channels/accounts" + url.search);
+        return send(res, status, payload);
+      }
+      if (method === "GET" && route === "/login/status") {
+        const { status, payload } = await gatewayJson("/api/channels/login/status" + url.search);
+        return send(res, status, payload);
+      }
+      if (method === "POST" && route === "/accounts") {
+        const body = await readBody(req);
+        const { status, payload } = await gatewayJson("/api/channels/accounts", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        return send(res, status, payload);
+      }
+      if (method === "POST" && route === "/login/start") {
+        const body = await readBody(req);
+        const { status, payload } = await gatewayJson("/api/channels/login/start", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        return send(res, status, payload);
+      }
       if (method === "POST" && route === "/settings") {
         const body = await readBody(req);
         const { status, payload } = await gatewayJson("/api/channels/settings", {

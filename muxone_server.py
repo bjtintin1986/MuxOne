@@ -252,6 +252,11 @@ class Handler(BaseHTTPRequestHandler):
             if provider in mp.PROVIDER_META:
                 return self.send_json(200, {"ok": True, "provider": provider, "accounts": mp.account_summaries(provider)})
             return self.send_json(404, {"ok": False, "error": "未知渠道"})
+        if path == "/api/channels/login/status":
+            provider = (query.get("provider") or [""])[0]
+            if provider == "minimax":
+                return self.send_json(200, {"ok": True, **mp.login_status("minimax")})
+            return self.send_json(404, {"ok": False, "error": "该渠道不支持设备码登录"})
         if path == "/api/state":
             return self.send_json(200, {"ok": True, "version": VERSION, "endpoint": "http://127.0.0.1:%s/v1" % server_port[0],
                                         "channels": channel_list(), "models": all_models()})
@@ -271,6 +276,15 @@ class Handler(BaseHTTPRequestHandler):
             return self.channels_account(body)
         if path == "/api/channels/settings":
             return self.channels_settings(body)
+        if path == "/api/channels/login/start":
+            provider = body.get("provider")
+            if provider == "minimax":
+                try:
+                    started = mp.start_minimax_device_login()
+                except Exception as exc:
+                    return self.send_json(500, {"ok": False, "error": str(exc)})
+                return self.send_json(200, {"ok": True, **started})
+            return self.send_json(400, {"ok": False, "error": "这个渠道暂不支持设备码登录，请粘贴 access token"})
         if path == "/api/logs/clear":
             return self.send_json(200, {"ok": True})
         if path == "/api/shutdown":

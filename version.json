@@ -1,7 +1,7 @@
 {
-  "version": "1.4.6",
+  "version": "1.4.7",
   "channel": "release",
-  "notes": "MuxOne 1.4.6: one-click daily SCNet free-token claim using the bound platform session, alongside MiniMax and TRAE claims.",
+  "notes": "MuxOne 1.4.7: sync live model catalogs, including per-model TRAE multipliers, into the DSH MuxOne provider config on startup.",
   "files": [
     "muxone_server.py",
     "muxone_providers.py",
@@ -23,6 +23,7 @@
     "dsh-plugin/client.js",
     "dsh-plugin/package.json",
     "dsh-plugin/cordis.patch.yml",
-    "dsh-plugin/README.md"
+    "dsh-plugin/README.md",
+    "muxone_dsh_sync.py"
   ]
 }

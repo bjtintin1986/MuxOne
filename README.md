@@ -1,6 +1,6 @@
 # MuxOne
 
-**独立多模型聚合网关：把 TRAE、Loomy、MiniMax Code、曙光智算「计算服务」四个渠道接入 OpenAI 兼容 API 与 dsh，支持渠道独立启停、独立账号池与轮换、SCNet 免费额度查询、浏览器登录自动添加账号、DeepSeek Harness 模型中心面板与 CNB/GitCode/Gitee 国内镜像自动更新。**
+**独立多模型聚合网关：把 TRAE、Loomy、MiniMax Code、曙光智算「计算服务」四个渠道接入 OpenAI 兼容 API 与 dsh，提供 `/v1/models`、`/v1/chat/completions`、四渠道独立分组与启停、独立账号池与多账号轮换、SCNet 免费额度查询、浏览器登录自动创建并添加 API Key、DeepSeek Harness 模型中心卡片面板与内联管理、CNB/GitCode/Gitee 国内镜像自动更新。**
 
 MuxOne 是一个独立的多渠道路由网关：对外提供 OpenAI 兼容的 `/v1/models` 与 `/v1/chat/completions`，内部按渠道拆分账号、模型和调用路径。
 

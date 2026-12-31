@@ -28,7 +28,7 @@ import muxone_updater as updater
 import muxone_usage as usage_stats
 import muxone_balances as balances
 
-VERSION = "1.4.7"
+VERSION = "1.4.8"
 ROOT = Path(__file__).resolve().parent
 ACCOUNTS_DIR = ROOT / "accounts"
 SCNET_PATH = ACCOUNTS_DIR / "scnet-keys.json"

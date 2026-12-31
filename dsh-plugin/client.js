@@ -483,7 +483,7 @@ window.__ModuleLoader__.load({
             catch (err) { setMsg(`刷新余额失败：${err.message}`); }
             finally { setBusy(""); }
           } }, busy === "refresh" ? "刷新中…" : "刷新余额"),
-          h("button", { type: "button", className: "mxo_ch_tbtn", disabled: !!busy || !["minimax", "trae", "scnet"].includes(channel.id), title: ["minimax", "trae", "scnet"].includes(channel.id) ? "一键领取当前渠道所有账号的每日奖励" : "当前渠道暂不支持一键领取", onClick: () => { void claimAll(); } }, busy === "claim" ? "领取中…" : "一键领取"),
+          h("button", { type: "button", className: "mxo_ch_tbtn", disabled: !!busy || !["minimax", "trae", "scnet", "loomy"].includes(channel.id), title: ["minimax", "trae", "scnet", "loomy"].includes(channel.id) ? "一键领取当前渠道所有账号的每日奖励" : "当前渠道暂不支持一键领取", onClick: () => { void claimAll(); } }, busy === "claim" ? "领取中…" : "一键领取"),
           h("span", { className: "mxo_ch_dd" }, `▾ 账号 (${accounts ? accounts.length : 0})`),
           h("button", { type: "button", className: "mxo_ch_dd mxo_ch_ddbtn", onClick: () => { void loadModels(); } }, showModels ? "▾ 模型" : "▸ 模型"),
         ),
@@ -586,6 +586,8 @@ window.__ModuleLoader__.load({
             h("span", null, "账号 ", h("strong", null, `${connectedAccounts}/${accounts}`)),
             h("span", null, "模型 ", h("strong", null, `${models}/${total}`)),
             hasBalance ? h("span", null, `剩余${unitLabel} `, h("strong", null, fullBalance ? remain.toLocaleString("zh-CN", { maximumFractionDigits: 2 }) : short(remain))) : null,
+            hasBalance && Number(balance.total) > 0 ? h("span", null, `总计${unitLabel} `, h("strong", null, fullBalance ? Number(balance.total).toLocaleString("zh-CN", { maximumFractionDigits: 2 }) : short(balance.total))) : null,
+            hasBalance && Number(balance.used) > 0 ? h("span", null, `已用${unitLabel} `, h("strong", null, fullBalance ? Number(balance.used).toLocaleString("zh-CN", { maximumFractionDigits: 2 }) : short(balance.used))) : null,
             h("button", { type: "button", className: "mxo_ch_balance_btn", onClick: () => setFullBalance((value) => !value) }, fullBalance ? "收起余额" : "显示完整余额"),
           ),
           h("div", { className: "mxo_ch_foot" },
@@ -745,6 +747,13 @@ window.__ModuleLoader__.load({
 
     function UsageView({ usage, error, loading, onRefresh }) {
       const num = (value) => Number(value || 0).toLocaleString("zh-CN");
+      const tokenNum = (value) => {
+        const n = Number(value || 0);
+        if (Math.abs(n) >= 1000000000) return `${(n / 1000000000).toFixed(2)}B`;
+        if (Math.abs(n) >= 1000000) return `${(n / 1000000).toFixed(2)}M`;
+        if (Math.abs(n) >= 1000) return `${(n / 1000).toFixed(1)}K`;
+        return n.toLocaleString("zh-CN");
+      };
       const totals = usage?.totals || {};
       const today = usage?.today || {};
       const models = usage?.models || [];
@@ -818,7 +827,7 @@ window.__ModuleLoader__.load({
         ? h("div", { className: "mxo_rank" }, ranking.map((item) => h("div", { key: item.model, className: "mxo_rank_row" },
             h("span", { className: "mxo_rank_label", title: item.model }, item.model),
             h("div", { className: "mxo_rank_bar" }, h("div", { className: "mxo_rank_fill", style: { width: `${Math.max(4, Math.round(((Number(item.totalTokens) || 0) / maxTokens) * 100))}%` } })),
-            h("span", { className: "mxo_rank_value" }, num(item.totalTokens)),
+            h("span", { className: "mxo_rank_value" }, tokenNum(item.totalTokens)),
           )))
         : h("p", { className: "mxo_hint" }, "暂无模型用量");
       const logs = recent.length
@@ -828,8 +837,8 @@ window.__ModuleLoader__.load({
               h("tbody", null, recent.slice(0, 8).map((item, index) => h("tr", { key: `${item.time}-${index}` },
                 h("td", null, new Date(item.time).toLocaleTimeString("zh-CN", { hour12: false })),
                 h("td", null, item.model),
-                h("td", null, num(item.promptTokens)),
-                h("td", null, num(item.completionTokens)),
+                h("td", null, tokenNum(item.promptTokens)),
+                h("td", null, tokenNum(item.completionTokens)),
                 h("td", null, item.latencyMs ? `${item.latencyMs}ms` : "-"),
                 h("td", { className: item.success ? "ok" : "fail" }, item.success ? "成功" : `失败 ${item.status}`),
               ))),
@@ -848,7 +857,7 @@ window.__ModuleLoader__.load({
           h("button", { type: "button", className: "mxo_btn", disabled: loading, onClick: onRefresh }, loading ? "刷新中…" : "刷新"),
         ),
         h("div", { className: "mxo_dash_stats" },
-          card("Token 用量 · 24h", num(today.totalTokens), sparkline(trend.map((day) => day.totalTokens), "#8b5cf6"), `总 Tokens ${num(totals.totalTokens)}`),
+          card("Token 用量 · 24h", tokenNum(today.totalTokens), sparkline(trend.map((day) => day.totalTokens), "#8b5cf6"), `总 Tokens ${tokenNum(totals.totalTokens)}`),
           card("请求总数", num(totals.requests), sparkline(trend.map((day) => day.requests), "#22d3ee"), `今日 ${num(today.requests)}`),
           card("活跃模型数", num(models.length), sparkline(trend.map((day) => day.requests), "#a78bfa"), "按模型统计"),
           card("成功率", successRate, sparkline(trend.map((day) => (day.requests ? day.success / day.requests : 0)), "#34d399"), `失败 ${num(totals.errors)}`),

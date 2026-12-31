@@ -235,7 +235,7 @@ window.__ModuleLoader__.load({
             if (cancelled) return;
             if (payload.state === "done") {
               setLogin(null);
-              setMsg("登录成功，账号已加入");
+              setMsg(channel.id === "dumate" ? "登录成功，已保存 DuMate 浏览器会话" : "登录成功，账号已加入");
               await loadAccounts();
               await onChanged();
               window.dispatchEvent(new Event("muxone-quota"));
@@ -392,7 +392,7 @@ window.__ModuleLoader__.load({
             setLogin(null);
             await loadAccounts();
             await onChanged();
-            setMsg("登录成功，账号已加入");
+            setMsg(channel.id === "dumate" ? "登录成功，已保存 DuMate 浏览器会话" : "登录成功，账号已加入");
           } else if (payload.state === "error") {
             setMsg(payload.error || "登录失败");
           } else {
@@ -429,9 +429,11 @@ window.__ModuleLoader__.load({
       };
 
       if (channel.id === "dumate") {
+        const dumateLogging = login && login.state === "waiting";
         return h("div", { className: "mxo_ch_manage", style: { marginLeft: "50px" } },
           h("div", { className: "mxo_ch_toolbar" },
-            h("span", { className: "mxo_ch_dd" }, "本机 DuMate 桌面端 · 自动读取登录"),
+            h("span", { className: "mxo_ch_dd" }, "百度千帆 DuMate · 本机 / 浏览器登录"),
+            h("button", { type: "button", className: "mxo_ch_tbtn", disabled: busy === "login" || dumateLogging, onClick: () => { void startLogin(); } }, busy === "login" || dumateLogging ? "浏览器登录中…" : "浏览器登录"),
             h("button", { type: "button", className: "mxo_ch_tbtn", disabled: !!busy, onClick: () => { void claimAll(); } }, busy === "claim" ? "领取中…" : "每日领取"),
             h("button", { type: "button", className: "mxo_ch_tbtn", disabled: !!busy, onClick: () => { void loadModels(); } }, showModels ? "▾ 模型" : "▸ 模型"),
             h("button", { type: "button", className: "mxo_ch_tbtn", disabled: busy === "refresh", onClick: () => { void refreshLocalStatus(); } }, busy === "refresh" ? "刷新中…" : "刷新状态"),
@@ -446,7 +448,11 @@ window.__ModuleLoader__.load({
                     h("span", { className: "mxo_ch_model_id" }, model.id),
                   )),
           ) : null,
-          h("p", { className: "mxo_hint" }, channel.connected ? "已检测到本机 DuMate 登录，可直接使用 DuMate (MuxOne) 分组中的 GLM-5。" : "请启动并保持 DuMate 桌面端登录；MuxOne 会自动发现本地接口，无需添加账号。"),
+          login ? h("div", { className: "mxo_login" },
+            h("div", null, "已在独立浏览器中打开百度登录页。"),
+            h("div", { className: "mxo_hint" }, login.error || "完成百度账号登录后会自动校验并保存会话。"),
+          ) : null,
+          h("p", { className: "mxo_hint" }, channel.connected ? "已连接 DuMate：本机桌面端或浏览器会话可用，可直接使用 DuMate (MuxOne) 分组中的模型。" : "未检测到登录：可点击「浏览器登录」在独立浏览器中登录百度账号，无需安装 DuMate 桌面端。"),
           msg ? h("p", { className: "mxo_ch_msg" }, msg) : null,
         );
       }

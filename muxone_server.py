@@ -30,7 +30,7 @@ import muxone_updater as updater
 import muxone_usage as usage_stats
 import muxone_balances as balances
 
-VERSION = "1.5.0"
+VERSION = "1.5.1"
 ROOT = Path(__file__).resolve().parent
 ACCOUNTS_DIR = ROOT / "accounts"
 SCNET_PATH = ACCOUNTS_DIR / "scnet-keys.json"
@@ -77,6 +77,7 @@ DUMATE_MODELS = [
 _dumate_cache = {"at": 0.0, "port": 0, "connected": False}
 _dumate_model_cache = {"path": "", "mtime": 0.0, "models": []}
 _dumate_balance_cache = {"at": 0.0, "data": None}
+_dumate_token_cache = {"token": "", "at": 0.0}
 
 SCNET_FALLBACK = [
     ("SCNet-Max", 1048576, 131072),
@@ -302,22 +303,51 @@ def _dumate_models_from_config(data):
     return out
 
 
+def _dumate_models_from_gateway():
+    payload = _dumate_cloud("models")
+    if not payload.get("ok"):
+        return []
+    items = payload.get("models") or []
+    models_map = {}
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        mid = str(item.get("id") or "").strip()
+        if not mid:
+            continue
+        models_map[mid] = {
+            "id": mid,
+            "limit": item.get("limit") if isinstance(item.get("limit"), dict) else {},
+            "modalities": item.get("modalities") if isinstance(item.get("modalities"), dict) else {},
+        }
+    if not models_map:
+        return []
+    return _dumate_models_from_config({"provider": {"QianfanPersonalQuota": {"models": models_map}}})
+
+
 def dumate_models():
     path = _dumate_opencode_path()
-    if not path:
-        return list(DUMATE_MODELS)
-    try:
-        mtime = path.stat().st_mtime
-        cache = _dumate_model_cache
-        if cache.get("path") == str(path) and cache.get("mtime") == mtime and cache.get("models"):
-            return list(cache["models"])
-        data = _read_json(path, {})
-        models = _dumate_models_from_config(data)
-        if models:
-            _dumate_model_cache.update({"path": str(path), "mtime": mtime, "models": models})
-            return list(models)
-    except Exception:
-        pass
+    if path:
+        try:
+            mtime = path.stat().st_mtime
+            cache = _dumate_model_cache
+            if cache.get("path") == str(path) and cache.get("mtime") == mtime and cache.get("models"):
+                return list(cache["models"])
+            data = _read_json(path, {})
+            models = _dumate_models_from_config(data)
+            if models:
+                _dumate_model_cache.update({"path": str(path), "mtime": mtime, "models": models})
+                return list(models)
+        except Exception:
+            pass
+    cache = _dumate_model_cache
+    now = time.time()
+    if cache.get("path") == "gateway" and now - cache.get("mtime", 0.0) < 300 and cache.get("models"):
+        return list(cache["models"])
+    models = _dumate_models_from_gateway()
+    if models:
+        _dumate_model_cache.update({"path": "gateway", "mtime": now, "models": models})
+        return list(models)
     return list(DUMATE_MODELS)
 
 
@@ -391,15 +421,16 @@ def scnet_summary():
 def dumate_summary():
     cfg = load_dumate()
     port, connected = _dumate_status()
+    connected = bool(connected or _dumate_credentials_available())
     models = dumate_models()
     return {
         "id": "dumate",
         "name": "DuMate",
-        "vendor": "百度千帆 · 桌面端",
-        "tagline": "自动读取本机 DuMate 登录 · GLM-5",
+        "vendor": "百度千帆 · 本机/浏览器登录",
+        "tagline": "本地或浏览器登录 · 真实模型 · 每日签到",
         "icon": "DM",
         "color": "#1d4ed8",
-        "loginHint": "保持 DuMate 桌面端已登录；MuxOne 会自动发现本机模型接口。",
+        "loginHint": "使用本机 DuMate 客户端，或通过「浏览器登录」保存百度账号会话。",
         "enabled": bool(cfg.get("enabled", True)),
         "connected": connected,
         "accounts": 1 if connected else 0,
@@ -455,7 +486,17 @@ def _dumate_cloud(action, timeout=25):
     return {"ok": False, "error": message[:300]}
 
 
+def _dumate_session_path():
+    return Path.home() / ".dsh" / "muxone-dumate-session.json"
+
+
 def _dumate_credentials_available():
+    session = _dumate_session_path()
+    try:
+        if session.is_file() and session.stat().st_size > 2:
+            return True
+    except Exception:
+        pass
     data_dir = _dumate_user_data_dir()
     return (data_dir / "auth.json").is_file() and (data_dir / ".cookie-key").is_file()
 
@@ -498,6 +539,19 @@ def dumate_balance():
             result = {"id": "dumate", "name": "DuMate", "ok": False, "error": payload.get("error") or "积分读取失败", "accounts": []}
     cache.update({"at": now, "data": result})
     return result
+
+
+def _dumate_gateway_token(force=False):
+    now = time.time()
+    cache = _dumate_token_cache
+    if not force and cache.get("token") and now - cache.get("at", 0.0) < 1800:
+        return cache["token"]
+    payload = _dumate_cloud("token")
+    token = str(payload.get("token") or "")
+    if not payload.get("ok") or not token:
+        return ""
+    cache.update({"token": token, "at": now})
+    return token
 
 
 def dumate_claim():
@@ -1450,8 +1504,7 @@ class Handler(BaseHTTPRequestHandler):
             _dumate_cache["at"] = 0.0
             port, connected = _dumate_status(True)
         if not connected:
-            usage_stats.record("dumate", model, False, 503, latency_ms=int((time.time() - started) * 1000))
-            return self.send_json(503, {"error": {"message": "DuMate 桌面端未启动或未登录"}})
+            return self.dumate_gateway_chat(payload, model)
         stream = bool(payload.get("stream"))
         request_payload = dict(payload)
         request_payload["model"] = model
@@ -1478,6 +1531,102 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(exc.code, obj)
         except Exception as exc:
             _dumate_cache["at"] = 0.0
+            usage_stats.record("dumate", model, False, 502, latency_ms=int((time.time() - started) * 1000))
+            return self.send_json(502, {"error": {"message": str(exc)}})
+        if stream:
+            self.send_response(200)
+            self.send_header("Content-Type", resp.headers.get("content-type") or "text/event-stream")
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.end_headers()
+            scanner = _UsageScanner()
+            try:
+                while True:
+                    chunk = resp.read(8192)
+                    if not chunk:
+                        break
+                    scanner.feed(chunk)
+                    self.wfile.write(chunk)
+                    self.wfile.flush()
+            except Exception:
+                pass
+            finally:
+                resp.close()
+            usage_stats.record("dumate", model, True, 200, scanner.finish(), int((time.time() - started) * 1000))
+            return
+        data_bytes = resp.read()
+        ctype = resp.headers.get("content-type") or "application/json"
+        resp.close()
+        scanner = _UsageScanner()
+        scanner.feed(data_bytes)
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(data_bytes)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.end_headers()
+        self.wfile.write(data_bytes)
+        usage_stats.record("dumate", model, True, 200, scanner.finish(), int((time.time() - started) * 1000))
+
+    def dumate_gateway_chat(self, payload, model):
+        started = time.time()
+        model = model or DUMATE_DEFAULT_MODEL
+        token = _dumate_gateway_token()
+        if not token:
+            usage_stats.record("dumate", model, False, 503, latency_ms=int((time.time() - started) * 1000))
+            return self.send_json(503, {"error": {"message": "DuMate 桌面端未启动，且没有可用的登录态"}})
+        stream = bool(payload.get("stream"))
+        request_payload = dict(payload)
+        request_payload["model"] = model
+        data = json.dumps(request_payload, ensure_ascii=False).encode("utf-8")
+        url = "https://dumate-svc.baidu.com/gateway/apis/v1/chat/completions"
+
+        def open_upstream(value):
+            req = urllib.request.Request(
+                url,
+                data=data,
+                method="POST",
+                headers={
+                    "Authorization": "Bearer " + value,
+                    "Content-Type": "application/json",
+                    "Accept": "text/event-stream" if stream else "application/json",
+                },
+            )
+            return urllib.request.urlopen(req, timeout=600)
+
+        def error_payload(exc):
+            try:
+                body = exc.read().decode("utf-8", "replace")
+            except Exception:
+                body = ""
+            try:
+                return json.loads(body)
+            except Exception:
+                return {"error": {"message": body[:500] or "DuMate upstream error"}}
+
+        try:
+            resp = open_upstream(token)
+        except urllib.error.HTTPError as exc:
+            if exc.code == 401:
+                token = _dumate_gateway_token(True)
+                if token:
+                    try:
+                        resp = open_upstream(token)
+                    except urllib.error.HTTPError as exc2:
+                        obj = error_payload(exc2)
+                        usage_stats.record("dumate", model, False, exc2.code, latency_ms=int((time.time() - started) * 1000))
+                        return self.send_json(exc2.code, obj)
+                    except Exception as exc2:
+                        usage_stats.record("dumate", model, False, 502, latency_ms=int((time.time() - started) * 1000))
+                        return self.send_json(502, {"error": {"message": str(exc2)}})
+                else:
+                    usage_stats.record("dumate", model, False, 401, latency_ms=int((time.time() - started) * 1000))
+                    return self.send_json(401, {"error": {"message": "DuMate 登录态已过期，请重新登录"}})
+            else:
+                obj = error_payload(exc)
+                usage_stats.record("dumate", model, False, exc.code, latency_ms=int((time.time() - started) * 1000))
+                return self.send_json(exc.code, obj)
+        except Exception as exc:
             usage_stats.record("dumate", model, False, 502, latency_ms=int((time.time() - started) * 1000))
             return self.send_json(502, {"error": {"message": str(exc)}})
         if stream:

@@ -1,7 +1,7 @@
 {
-  "version": "1.5.0",
+  "version": "1.5.1",
   "channel": "release",
-  "notes": "MuxOne 1.5.0: DuMate real model catalog, points balance, daily check-in, and local port discovery.",
+  "notes": "MuxOne 1.5.1: DuMate browser login, direct cloud gateway fallback, gateway model discovery, and real model catalog.",
   "files": [
     "muxone_server.py",
     "muxone_providers.py",

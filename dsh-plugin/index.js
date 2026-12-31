@@ -21,6 +21,11 @@ let loomyLogin = { state: "idle", error: "" };
 let loomyLoginChild = null;
 const LOOMY_PROFILE_DIR = join(homedir(), ".dsh", "muxone-loomy-browser-profile");
 const LOOMY_LOGIN_URL = "https://loomy.xunfei.cn/web/login";
+const DUMATE_PROFILE_DIR = join(homedir(), ".dsh", "muxone-dumate-browser-profile");
+const DUMATE_SESSION_FILE = join(homedir(), ".dsh", "muxone-dumate-session.json");
+const DUMATE_LOGIN_URL = "https://login.bce.baidu.com/";
+let dumateLogin = { state: "idle", error: "" };
+let dumateLoginChild = null;
 
 function readBody(req) {
   return new Promise((resolve) => {
@@ -329,6 +334,99 @@ async function startScnetLogin() {
   }
 }
 
+async function pollDumateLogin(port, child) {
+  const started = Date.now();
+  while (Date.now() - started < 10 * 60 * 1000) {
+    await sleep(1200);
+    if (dumateLogin.state !== "waiting") return;
+    try {
+      const res = await fetch("http://127.0.0.1:" + port + "/json/list", { signal: AbortSignal.timeout(3000) });
+      if (!res.ok) continue;
+      const list = await res.json();
+      const page = list.find((item) => item.type === "page" && item.webSocketDebuggerUrl);
+      if (!page) continue;
+      let cookies = [];
+      try {
+        const result = await cdpCommand(page.webSocketDebuggerUrl, "Network.getAllCookies");
+        cookies = Array.isArray(result.cookies) ? result.cookies : [];
+      } catch {
+        continue;
+      }
+      const baiduCookies = cookies.filter((c) => {
+        const domain = String(c.domain || "").toLowerCase();
+        return domain.includes("baidu.com") || domain.includes("dumate.cn") || domain.includes("dumate.baidu.com");
+      });
+      const names = new Set(baiduCookies.map((c) => c.name));
+      if (!names.has("bce-sessionid")) continue;
+      const cookie = baiduCookies.map((c) => c.name + "=" + c.value).join("; ");
+      const tokenRes = await fetch("https://console.bce.baidu.com/api/dumate/app/token/get", {
+        headers: { Cookie: cookie, "User-Agent": CONSOLE_UA, Accept: "application/json" },
+        signal: AbortSignal.timeout(10000),
+      });
+      const tokenPayload = await tokenRes.json().catch(() => ({}));
+      if (!tokenRes.ok || tokenPayload.code !== 0 || !tokenPayload.result || !tokenPayload.result.token) continue;
+      mkdirSync(join(homedir(), ".dsh"), { recursive: true });
+      writeFileSync(DUMATE_SESSION_FILE, JSON.stringify({ cookies: baiduCookies, savedAt: Date.now() }), { encoding: "utf8" });
+      dumateLogin = { state: "done", error: "" };
+      try {
+        child.kill();
+      } catch {}
+      return;
+    } catch (error) {
+      dumateLogin = { state: "error", error: String(error?.message || error) };
+      try {
+        child.kill();
+      } catch {}
+      return;
+    }
+  }
+  if (dumateLogin.state === "waiting") {
+    dumateLogin = { state: "error", error: "浏览器登录超时或已关闭" };
+    try {
+      child.kill();
+    } catch {}
+  }
+}
+
+async function startDumateLogin() {
+  if (dumateLogin.state === "waiting") {
+    return { ok: true, state: "waiting" };
+  }
+  const browser = findBrowser();
+  if (!browser) {
+    dumateLogin = { state: "error", error: "未找到 Edge / Chrome 浏览器" };
+    return { ok: false, state: "error", error: dumateLogin.error };
+  }
+  try {
+    mkdirSync(DUMATE_PROFILE_DIR, { recursive: true });
+    const port = await freeTcpPort();
+    const child = spawn(
+      browser,
+      [
+        "--remote-debugging-port=" + port,
+        "--remote-allow-origins=*",
+        "--user-data-dir=" + DUMATE_PROFILE_DIR,
+        "--no-first-run",
+        "--no-default-browser-check",
+        DUMATE_LOGIN_URL,
+      ],
+      { windowsHide: false, stdio: "ignore", detached: false },
+    );
+    dumateLoginChild = child;
+    dumateLogin = { state: "waiting", error: "" };
+    child.on("error", (error) => {
+      if (dumateLogin.state === "waiting") {
+        dumateLogin = { state: "error", error: "无法打开浏览器：" + String(error?.message || error) };
+      }
+    });
+    pollDumateLogin(port, child);
+    return { ok: true, state: "waiting" };
+  } catch (error) {
+    dumateLogin = { state: "error", error: "无法打开浏览器：" + String(error?.message || error) };
+    return { ok: false, state: "error", error: dumateLogin.error };
+  }
+}
+
 function startTraeLogin() {
   if (traeLogin.state === "waiting" && traeLogin.loginUrl) {
     return Promise.resolve({ ok: true, state: "waiting", loginUrl: traeLogin.loginUrl });
@@ -511,6 +609,7 @@ function createHandler() {
         if (provider === "scnet") return send(res, 200, { ok: true, ...scnetLogin });
         if (provider === "trae") return send(res, 200, { ok: true, ...traeLogin });
         if (provider === "loomy") return send(res, 200, { ok: true, ...loomyLogin });
+        if (provider === "dumate") return send(res, 200, { ok: true, ...dumateLogin });
         const { status, payload } = await gatewayJson("/api/channels/login/status" + url.search);
         return send(res, status, payload);
       }
@@ -544,6 +643,10 @@ function createHandler() {
         }
         if (body.provider === "loomy") {
           const result = await startLoomyLogin();
+          return send(res, result.ok ? 200 : 500, result);
+        }
+        if (body.provider === "dumate") {
+          const result = await startDumateLogin();
           return send(res, result.ok ? 200 : 500, result);
         }
         const { status, payload } = await gatewayJson("/api/channels/login/start", {

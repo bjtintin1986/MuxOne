@@ -17,6 +17,13 @@ function dataDir() {
 }
 
 function loadCookies() {
+  const sessionPath = path.join(os.homedir(), ".dsh", "muxone-dumate-session.json");
+  if (fs.existsSync(sessionPath)) {
+    try {
+      const session = JSON.parse(fs.readFileSync(sessionPath, "utf8"));
+      if (Array.isArray(session.cookies) && session.cookies.length) return session.cookies;
+    } catch {}
+  }
   const dir = dataDir();
   const authPath = path.join(dir, "auth.json");
   const keyPath = path.join(dir, ".cookie-key");
@@ -195,11 +202,28 @@ async function checkin() {
   };
 }
 
-async function token() {
-  const cookies = loadCookies();
+async function tokenFromCookies(cookies) {
   const r = (await consoleRequest(cookies, "/api/dumate/app/token/get")) || {};
   if (!r.token) throw new Error("DuMate 未返回 gateway token");
-  return { ok: true, token: r.token, expiresAt: r.expired_at || "" };
+  return { token: r.token, expiresAt: r.expired_at || "" };
+}
+
+async function token() {
+  const cookies = loadCookies();
+  const t = await tokenFromCookies(cookies);
+  return { ok: true, token: t.token, expiresAt: t.expiresAt };
+}
+
+async function models() {
+  const cookies = loadCookies();
+  const t = await tokenFromCookies(cookies);
+  const res = await fetch("https://dumate-svc.baidu.com/gateway/apis/v1/models", {
+    headers: { Authorization: "Bearer " + t.token, Accept: "application/json", "User-Agent": UA },
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!res.ok) throw new Error("DuMate 模型列表请求失败 HTTP " + res.status);
+  const payload = await res.json();
+  return { ok: true, models: Array.isArray(payload.data) ? payload.data : [] };
 }
 
 (async () => {
@@ -209,6 +233,7 @@ async function token() {
     if (action === "quota") result = await quota();
     else if (action === "checkin") result = await checkin();
     else if (action === "token") result = await token();
+    else if (action === "models") result = await models();
     else result = { ok: false, error: "unknown action" };
     process.stdout.write(JSON.stringify(result));
   } catch (err) {

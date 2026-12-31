@@ -1,7 +1,7 @@
 {
-  "version": "1.4.4",
+  "version": "1.4.5",
   "channel": "release",
-  "notes": "MuxOne 1.4.4: TRAE model multipliers now follow the live DSH model catalog.",
+  "notes": "MuxOne 1.4.5: live model catalogs for Loomy and MiniMax Code, plus working one-click daily claims for MiniMax and TRAE.",
   "files": [
     "muxone_server.py",
     "muxone_providers.py",

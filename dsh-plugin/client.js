@@ -361,6 +361,29 @@ window.__ModuleLoader__.load({
         }
       };
 
+      const claimAll = async () => {
+        setBusy("claim");
+        setMsg("");
+        try {
+          const payload = await apiJson("/channels/claim", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ provider: channel.id }),
+          });
+          const parts = [];
+          if (payload.claimed) parts.push(`领取 ${payload.claimed} 个`);
+          if (payload.already) parts.push(`已领 ${payload.already} 个`);
+          if (payload.failed) parts.push(`失败 ${payload.failed} 个`);
+          const first = (payload.results || []).find((row) => row.message);
+          setMsg(`一键领取完成${parts.length ? "：" + parts.join("，") : ""}${first ? "。" + first.message : ""}`);
+          if (onRefreshBalances) await onRefreshBalances();
+        } catch (err) {
+          setMsg(`领取失败：${err.message}`);
+        } finally {
+          setBusy("");
+        }
+      };
+
       const refreshLogin = async () => {
         try {
           const payload = await apiJson(`/login/status?provider=${encodeURIComponent(channel.id)}`, { headers: { accept: "application/json" } });
@@ -460,7 +483,7 @@ window.__ModuleLoader__.load({
             catch (err) { setMsg(`刷新余额失败：${err.message}`); }
             finally { setBusy(""); }
           } }, busy === "refresh" ? "刷新中…" : "刷新余额"),
-          h("button", { type: "button", className: "mxo_ch_tbtn", disabled: true, title: "当前渠道暂不支持一键领取" }, "一键领取"),
+          h("button", { type: "button", className: "mxo_ch_tbtn", disabled: !!busy || !["minimax", "trae"].includes(channel.id), title: ["minimax", "trae"].includes(channel.id) ? "一键领取当前渠道所有账号的每日奖励" : "当前渠道暂不支持一键领取", onClick: () => { void claimAll(); } }, busy === "claim" ? "领取中…" : "一键领取"),
           h("span", { className: "mxo_ch_dd" }, `▾ 账号 (${accounts ? accounts.length : 0})`),
           h("button", { type: "button", className: "mxo_ch_dd mxo_ch_ddbtn", onClick: () => { void loadModels(); } }, showModels ? "▾ 模型" : "▸ 模型"),
         ),

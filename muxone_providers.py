@@ -1091,6 +1091,137 @@ def _trae_model_catalog(account):
     return list(out.values())
 
 
+MINIMAX_SIGN_SECRET = "I*7Cf%WZ#S&%1RlZJ&C2"
+MINIMAX_WEB_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+MINIMAX_CHECKIN_QUERY = [
+    ("device_platform", "web"), ("is_desktop", "1"), ("desktop_version", "0.6.12"),
+    ("client", "web"), ("os_name", "macOS"), ("browser_name", "Chrome"),
+    ("device_memory", "16"), ("cpu_core_num", "4"), ("browser_language", "zh-CN"),
+    ("browser_platform", "MacIntel"), ("screen_width", "1680"), ("screen_height", "1050"),
+]
+
+
+def _minimax_signed_json(account, path, method, body=None, user_id="0"):
+    token = account.get("token") or ""
+    now_ms = int(time.time() * 1000)
+    timestamp = now_ms // 1000
+    params = [
+        ("device_platform", "mcode"), ("biz_id", "3"), ("app_id", "3001"),
+        ("version_code", "22201"), ("unix", str(now_ms)),
+        ("timezone_offset", str(-time.timezone)), ("sys_language", "zh"), ("lang", "zh"),
+        ("device_id", "0"), ("os_name", "win32"), ("browser_name", "mcode"),
+        ("user_id", user_id or "0"), ("client", "mcode"),
+    ]
+    params.extend(MINIMAX_CHECKIN_QUERY)
+    identity = "user:" + user_id if user_id and user_id != "0" else "token:" + token
+    digest = hashlib.sha256(("minimax-checkin:minimax:" + identity).encode("utf-8")).digest()
+    mut = bytearray(digest)
+    mut[6] = (mut[6] & 15) | 128
+    mut[8] = (mut[8] & 63) | 128
+    hex16 = bytes(mut[:16]).hex()
+    uuid_value = "-".join([hex16[:8], hex16[8:12], hex16[12:16], hex16[16:20], hex16[20:]])
+    device_id = str(10000000 + int.from_bytes(mut[16:20], "big") % 90000000)
+    params.extend([("uuid", uuid_value), ("device_id", device_id), ("timezone_id", "Asia/Shanghai")])
+    query = urllib.parse.urlencode(params)
+    path_q = path + "?" + query
+    encoded = urllib.parse.quote(path_q, safe="~()*!.'-")
+    body_text = body if body is not None else ""
+    body_for_digest = body if body is not None else "{}"
+    md5_ms = hashlib.md5(str(now_ms).encode("utf-8")).hexdigest()
+    yy = hashlib.md5((encoded + "_" + body_for_digest + md5_ms + "ooui").encode("utf-8")).hexdigest()
+    signature = hashlib.md5((str(timestamp) + MINIMAX_SIGN_SECRET + body_text).encode("utf-8")).hexdigest()
+    headers = {
+        "Accept": "application/json",
+        "Content-Type": "application/json",
+        "User-Agent": MINIMAX_WEB_UA,
+        "Authorization": "Bearer " + token,
+        "yy": yy,
+        "x-timestamp": str(timestamp),
+        "x-signature": signature,
+    }
+    req = urllib.request.Request(
+        "https://agent.minimax.cn" + path_q,
+        data=body_text.encode("utf-8") if method == "POST" else None,
+        headers=headers,
+        method=method,
+    )
+    with urllib.request.urlopen(req, timeout=20, context=ssl.create_default_context()) as resp:
+        return _safe_json(resp) or {}
+
+
+def _minimax_checkin_account(account):
+    payload = _minimax_signed_json(account, "/minimax-cloud/api/v1/signin/status", "GET")
+    data = payload.get("data") if isinstance(payload.get("data"), dict) else {}
+    days = data.get("days") if isinstance(data.get("days"), list) else []
+    today = next((row for row in days if isinstance(row, dict) and row.get("is_today") is True), {})
+    if today.get("status") == 3:
+        return {"kind": "already", "message": "今日已签到"}
+    if today.get("status") != 2:
+        return {"kind": "failed", "message": "今日暂不可签到"}
+    result = _minimax_signed_json(account, "/minimax-cloud/api/v1/signin/claim", "POST", "{}")
+    result_data = result.get("data") if isinstance(result.get("data"), dict) else {}
+    claim_result = result_data.get("claim_result")
+    if claim_result == 2:
+        return {"kind": "already", "message": "今日已签到"}
+    if claim_result != 1:
+        return {"kind": "failed", "message": "签到响应缺少结果"}
+    return {"kind": "claimed", "credit": result_data.get("points") or today.get("points") or 0, "message": "签到成功"}
+
+
+def _trae_checkin_account(account):
+    headers = _trae_headers(account, stream=False, referer="https://www.trae.cn/")
+    headers["Accept"] = "application/json"
+    headers["User-Agent"] = "VSCode 1.107.1 (Trae CN)"
+    body = json.dumps({"req_source": 1}).encode("utf-8")
+    req = urllib.request.Request(
+        "https://api.trae.cn/trae/api/v2/ug/checkin_credits/status",
+        data=body,
+        headers=headers,
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=20, context=ssl.create_default_context()) as resp:
+        status = _safe_json(resp) or {}
+    if status.get("checked_in") is True:
+        return {"kind": "already", "message": "今日已签到"}
+    if status.get("enable") is not True:
+        return {"kind": "failed", "message": "当前套餐不支持签到"}
+    req = urllib.request.Request(
+        "https://api.trae.cn/trae/api/v2/ug/checkin_credits/claim",
+        data=body,
+        headers=headers,
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=20, context=ssl.create_default_context()) as resp:
+        claimed = _safe_json(resp) or {}
+    if int(claimed.get("code") or 0) != 0:
+        return {"kind": "failed", "message": str(claimed.get("message") or "签到失败")}
+    credit = claimed.get("credits") or claimed.get("extra_credits") or status.get("credits") or 0
+    return {"kind": "claimed", "credit": credit, "message": "签到成功"}
+
+
+def claim_checkin(provider):
+    if provider not in ("minimax", "trae"):
+        return {"ok": False, "error": "当前渠道暂不支持一键领取"}
+    accounts = [a for a in channel_cfg(provider).get("accounts", []) if isinstance(a, dict) and a.get("enabled", True) and a.get("token")]
+    if not accounts:
+        return {"ok": False, "error": "当前渠道没有可用账号"}
+    results = []
+    for account in accounts:
+        try:
+            row = _minimax_checkin_account(account) if provider == "minimax" else _trae_checkin_account(account)
+        except Exception as exc:
+            row = {"kind": "failed", "message": str(exc)}
+        results.append({"id": account.get("id"), "name": account.get("name") or account.get("id"), **row})
+    return {
+        "ok": True,
+        "provider": provider,
+        "claimed": sum(1 for r in results if r.get("kind") == "claimed"),
+        "already": sum(1 for r in results if r.get("kind") == "already"),
+        "failed": sum(1 for r in results if r.get("kind") == "failed"),
+        "results": results,
+    }
+
+
 def _trae_refresh(account):
     refresh_token = account.get("refreshToken")
     if not refresh_token:
@@ -1661,6 +1792,59 @@ def _first_account(provider):
     return None
 
 
+def _minimax_models_from_payload(payload):
+    out = []
+    if not isinstance(payload, dict):
+        return out
+    providers = payload.get("providers")
+    if isinstance(providers, list):
+        for provider in providers:
+            if not isinstance(provider, dict):
+                continue
+            config = provider.get("config") if isinstance(provider.get("config"), dict) else {}
+            models = config.get("models")
+            if not isinstance(models, dict):
+                continue
+            for mid, row in models.items():
+                if not row or not isinstance(row, dict):
+                    continue
+                limit = row.get("limit") if isinstance(row.get("limit"), dict) else {}
+                options = row.get("context_window_options")
+                contexts = [int(v) for v in options if isinstance(v, (int, float)) and v > 0] if isinstance(options, list) else []
+                context = max(contexts) if contexts else limit.get("context")
+                try:
+                    context = int(context) if context else None
+                except Exception:
+                    context = None
+                out.append({
+                    "id": str(mid),
+                    "name": str(row.get("name") or mid),
+                    "contextWindow": context,
+                    "maxTokens": limit.get("output"),
+                })
+        if out:
+            return out
+    rows = payload.get("data") if isinstance(payload, dict) else payload
+    if isinstance(rows, dict):
+        rows = rows.get("models") or rows.get("data") or []
+    if not isinstance(rows, list):
+        return out
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        mid = row.get("id") or row.get("model")
+        if not mid:
+            continue
+        limit = row.get("limit") if isinstance(row.get("limit"), dict) else {}
+        ctx = row.get("context_window") or row.get("contextWindow") or limit.get("context")
+        try:
+            ctx = int(ctx) if ctx else None
+        except Exception:
+            ctx = None
+        out.append({"id": str(mid), "name": str(row.get("name") or mid), "contextWindow": ctx, "maxTokens": row.get("max_tokens")})
+    return out
+
+
 def fetch_remote_models(provider):
     account = _first_account(provider)
     if not account:
@@ -1677,30 +1861,11 @@ def fetch_remote_models(provider):
             headers={"Authorization": "Bearer " + token, "Accept": "application/json", "User-Agent": USER_AGENT},
         )
         try:
-            with urllib.request.urlopen(req, timeout=10, context=ssl.create_default_context()) as resp:
+            with urllib.request.urlopen(req, timeout=20, context=ssl.create_default_context()) as resp:
                 payload = _safe_json(resp) or {}
         except Exception:
             return []
-        rows = payload.get("data") if isinstance(payload, dict) else payload
-        if isinstance(rows, dict):
-            rows = rows.get("models") or rows.get("data") or []
-        if not isinstance(rows, list):
-            return []
-        out = []
-        for row in rows:
-            if not isinstance(row, dict):
-                continue
-            mid = row.get("id") or row.get("model")
-            if not mid:
-                continue
-            limit = row.get("limit") if isinstance(row.get("limit"), dict) else {}
-            ctx = row.get("context_window") or row.get("contextWindow") or limit.get("context")
-            try:
-                ctx = int(ctx) if ctx else None
-            except Exception:
-                ctx = None
-            out.append({"id": str(mid), "name": str(row.get("name") or mid), "contextWindow": ctx, "maxTokens": row.get("max_tokens")})
-        return out
+        return _minimax_models_from_payload(payload)
     if provider == "trae":
         return _trae_model_catalog(account)
     return []

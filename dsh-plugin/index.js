@@ -523,6 +523,15 @@ function createHandler() {
         });
         return send(res, status, payload);
       }
+      if (method === "POST" && route === "/channels/claim") {
+        const body = await readBody(req);
+        const { status, payload } = await gatewayJson("/api/channels/claim", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        return send(res, status, payload);
+      }
       if (method === "POST" && route === "/login/start") {
         const body = await readBody(req);
         if (body.provider === "scnet") {

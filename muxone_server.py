@@ -12,6 +12,7 @@ import hmac
 import json
 import os
 import re
+import shutil
 import socket
 import subprocess
 import sys
@@ -29,7 +30,7 @@ import muxone_updater as updater
 import muxone_usage as usage_stats
 import muxone_balances as balances
 
-VERSION = "1.4.9"
+VERSION = "1.5.0"
 ROOT = Path(__file__).resolve().parent
 ACCOUNTS_DIR = ROOT / "accounts"
 SCNET_PATH = ACCOUNTS_DIR / "scnet-keys.json"
@@ -42,10 +43,40 @@ LOOMY_APP_ID = "GM3LOOMY"
 DUMATE_CONFIG_PATH = ACCOUNTS_DIR / "muxone-dumate.json"
 DUMATE_FALLBACK_PORT = 52643
 DUMATE_DEFAULT_MODEL = "glm-5"
+DUMATE_MODEL_NAMES = {
+    "model-text": "自动路由 (默认)",
+    "glm-5": "GLM-5",
+    "glm-53": "GLM-5.3",
+    "glm-53-flash": "GLM-5.3 Flash",
+    "dm-auto-model/text.L0": "自动·文本 L0",
+    "dm-auto-model/text.L1": "自动·文本 L1",
+    "dm-auto-model/text.L2": "自动·文本 L2",
+    "dm-auto-model/mm.L0": "自动·多模态 L0",
+    "dm-auto-model/mm.L1": "自动·多模态 L1",
+    "dm-auto-model/mm.L2": "自动·多模态 L2",
+    "deepseek-v41-flash": "DeepSeek-V4.1 Flash",
+    "deepseek-v4-pro": "DeepSeek-V4 Pro",
+    "deepseek-v4-flash-0731": "DeepSeek-V4-Flash-0731",
+    "kimi-k31": "Kimi K3.1 Pro",
+    "kimi-k3": "Kimi K3",
+    "doubao-seed-2-0-pro": "豆包 Seed 2.0 Pro",
+    "doubao-seed-2-1-lite": "豆包 Seed 2.1 Lite",
+    "ernie-v55-flash-preview": "文心 ERNIE-5.5 Flash",
+    "qwen2.5-vl-32b-instruct": "Qwen2.5-VL-32B",
+    "qwen3.5-27b": "Qwen3.5-27B",
+    "qwen3.5-35b-a3b": "Qwen3.5-35B-A3B",
+    "qwen3.5-397b-a17b": "Qwen3.5-397B-A17B",
+    "qwen3.8-max": "Qwen3.8-Max",
+    "qwen38-flash": "Qwen3.8-Flash",
+    "qwen4-max": "Qwen4-Max",
+}
 DUMATE_MODELS = [
-    {"id": "glm-5", "name": "Qianfan GLM-5", "contextWindow": 192000, "maxTokens": 128000},
+    {"id": "model-text", "name": "自动路由 (默认)", "contextWindow": 1000000, "maxTokens": 128000},
+    {"id": "glm-5", "name": "GLM-5", "contextWindow": 1000000, "maxTokens": 128000},
 ]
 _dumate_cache = {"at": 0.0, "port": 0, "connected": False}
+_dumate_model_cache = {"path": "", "mtime": 0.0, "models": []}
+_dumate_balance_cache = {"at": 0.0, "data": None}
 
 SCNET_FALLBACK = [
     ("SCNet-Max", 1048576, 131072),
@@ -163,7 +194,130 @@ def _dumate_status(force=False):
     return port, connected
 
 
+def _dumate_user_data_dir():
+    override = os.environ.get("DUMATE_USER_DATA_DIR") or os.environ.get("MUXONE_DUMATE_DATA_DIR")
+    if override:
+        return Path(override)
+    if os.name == "nt":
+        appdata = os.environ.get("APPDATA") or str(Path.home() / "AppData" / "Roaming")
+        return Path(appdata) / "qianfan-desktop-app"
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Application Support" / "qianfan-desktop-app"
+    return Path(os.environ.get("XDG_CONFIG_HOME") or (Path.home() / ".config")) / "qianfan-desktop-app"
+
+
+def _dumate_opencode_path():
+    override = os.environ.get("DUMATE_OPENCODE_CONFIG")
+    if override:
+        path = Path(override)
+        if path.is_file():
+            return path
+    data_dir = _dumate_user_data_dir()
+    account_id = ""
+    try:
+        auth = _read_json(data_dir / "auth.json", {})
+        if isinstance(auth, dict):
+            profiles = auth.get("accountProfiles")
+            active_id = auth.get("activeProfileId")
+            if isinstance(profiles, list):
+                for profile in profiles:
+                    if isinstance(profile, dict) and profile.get("profileId") == active_id and profile.get("bceAccountId"):
+                        account_id = str(profile["bceAccountId"])
+                        break
+                if not account_id:
+                    for profile in profiles:
+                        if isinstance(profile, dict) and profile.get("bceAccountId"):
+                            account_id = str(profile["bceAccountId"])
+                            break
+    except Exception:
+        pass
+    root = data_dir / "qianfan_desk_xdg"
+    candidates = []
+    if account_id:
+        candidates.append(root / account_id / "config" / "opencode" / "opencode.json")
+    try:
+        dirs = [item for item in root.iterdir() if item.is_dir()]
+        for item in dirs:
+            candidates.append(item / "config" / "opencode" / "opencode.json")
+    except Exception:
+        pass
+    for path in candidates:
+        if path.is_file():
+            return path
+    return None
+
+
+def _dumate_models_from_config(data):
+    if not isinstance(data, dict):
+        return []
+    providers = data.get("provider")
+    if not isinstance(providers, dict):
+        return []
+    models_map = None
+    preferred = providers.get("QianfanPersonalQuota")
+    if isinstance(preferred, dict) and isinstance(preferred.get("models"), dict):
+        models_map = preferred["models"]
+    if not models_map:
+        for provider in providers.values():
+            if isinstance(provider, dict) and isinstance(provider.get("models"), dict):
+                models_map = provider["models"]
+                break
+    if not isinstance(models_map, dict):
+        return []
+    out = []
+    seen = set()
+    for key, item in models_map.items():
+        if not isinstance(item, dict):
+            continue
+        key = str(key).strip()
+        raw_id = str(item.get("id") or key).strip()
+        if not key or not raw_id:
+            continue
+        if key.startswith("model-") and key != "model-text":
+            continue
+        if re.search(r"embedding|reranker|ocr|dumate-image", key, re.I):
+            continue
+        if key in seen:
+            continue
+        limit = item.get("limit") if isinstance(item.get("limit"), dict) else {}
+        context = limit.get("context") or limit.get("input") or item.get("contextWindow")
+        max_tokens = limit.get("output") or item.get("maxTokens")
+        try:
+            context = int(context)
+            max_tokens = int(max_tokens)
+        except Exception:
+            continue
+        if context <= 0 or max_tokens <= 0:
+            continue
+        name = DUMATE_MODEL_NAMES.get(key) or DUMATE_MODEL_NAMES.get(raw_id)
+        if not name and isinstance(item.get("name"), str) and item.get("name").strip():
+            name = item["name"].strip()
+        out.append({
+            "id": key,
+            "name": name or key,
+            "contextWindow": context,
+            "maxTokens": max_tokens,
+        })
+        seen.add(key)
+    return out
+
+
 def dumate_models():
+    path = _dumate_opencode_path()
+    if not path:
+        return list(DUMATE_MODELS)
+    try:
+        mtime = path.stat().st_mtime
+        cache = _dumate_model_cache
+        if cache.get("path") == str(path) and cache.get("mtime") == mtime and cache.get("models"):
+            return list(cache["models"])
+        data = _read_json(path, {})
+        models = _dumate_models_from_config(data)
+        if models:
+            _dumate_model_cache.update({"path": str(path), "mtime": mtime, "models": models})
+            return list(models)
+    except Exception:
+        pass
     return list(DUMATE_MODELS)
 
 
@@ -253,6 +407,123 @@ def dumate_summary():
         "models": len(models),
         "modelsTotal": len(models),
         "rotation": "local",
+    }
+
+
+def _dumate_legacy_user_data_dir():
+    return _dumate_user_data_dir()
+
+
+def _dumate_cloud(action, timeout=25):
+    node = shutil.which("node") or shutil.which("node.exe")
+    if not node:
+        for candidate in (
+            Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "nodejs" / "node.exe",
+            Path.home() / "AppData" / "Local" / "Programs" / "nodejs" / "node.exe",
+        ):
+            if candidate.is_file():
+                node = str(candidate)
+                break
+    if not node:
+        return {"ok": False, "error": "未找到 Node.js，无法读取 DuMate 积分"}
+    script = ROOT / "muxone_dumate_cloud.js"
+    if not script.is_file():
+        return {"ok": False, "error": "缺少 DuMate 云端辅助脚本"}
+    env = dict(os.environ)
+    env.setdefault("DUMATE_CLIENT_VERSION", "1.0.105")
+    try:
+        proc = subprocess.run(
+            [node, str(script), action],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            env=env,
+            encoding="utf-8",
+            errors="replace",
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+    for line in reversed((proc.stdout or "").splitlines()):
+        try:
+            data = json.loads(line)
+            if isinstance(data, dict):
+                return data
+        except Exception:
+            continue
+    message = (proc.stderr or proc.stdout or "DuMate 辅助脚本执行失败").strip()
+    return {"ok": False, "error": message[:300]}
+
+
+def _dumate_credentials_available():
+    data_dir = _dumate_user_data_dir()
+    return (data_dir / "auth.json").is_file() and (data_dir / ".cookie-key").is_file()
+
+
+def dumate_balance():
+    now = time.time()
+    cache = _dumate_balance_cache
+    if cache.get("data") is not None and now - cache.get("at", 0.0) < 15:
+        return cache["data"]
+    if not _dumate_credentials_available():
+        result = {"id": "dumate", "name": "DuMate", "ok": False, "error": "未找到 DuMate 桌面端登录态", "accounts": []}
+    else:
+        payload = _dumate_cloud("quota")
+        if payload.get("ok"):
+            remain = float(payload.get("remain") or 0)
+            total = float(payload.get("total") or 0)
+            used = float(payload.get("used") or 0)
+            result = {
+                "id": "dumate",
+                "name": "DuMate",
+                "ok": True,
+                "remain": remain,
+                "total": total,
+                "used": used,
+                "unit": "积分",
+                "accounts": [
+                    {
+                        "id": "dumate-desktop",
+                        "name": "DuMate 桌面端",
+                        "ok": True,
+                        "remain": remain,
+                        "total": total,
+                        "used": used,
+                        "unit": "积分",
+                    }
+                ],
+                "records": payload.get("records") or [],
+            }
+        else:
+            result = {"id": "dumate", "name": "DuMate", "ok": False, "error": payload.get("error") or "积分读取失败", "accounts": []}
+    cache.update({"at": now, "data": result})
+    return result
+
+
+def dumate_claim():
+    if not _dumate_credentials_available():
+        return {"ok": False, "error": "未找到 DuMate 桌面端登录态"}
+    payload = _dumate_cloud("checkin")
+    _dumate_balance_cache.update({"at": 0.0, "data": None})
+    if not payload.get("ok"):
+        return {"ok": False, "error": payload.get("error") or "DuMate 签到失败"}
+    claimed = 1 if payload.get("claimed") else 0
+    already = 1 if payload.get("already") else 0
+    kind = "claimed" if claimed else "already"
+    return {
+        "ok": True,
+        "provider": "dumate",
+        "claimed": claimed,
+        "already": already,
+        "failed": 0,
+        "results": [
+            {
+                "id": "dumate-desktop",
+                "name": "DuMate",
+                "kind": kind,
+                "message": payload.get("message") or ("领取成功" if claimed else "今日已领取"),
+            }
+        ],
     }
 
 
@@ -819,6 +1090,7 @@ class Handler(BaseHTTPRequestHandler):
                 })
             else:
                 providers.append({"id": "scnet", "name": "SCNet", "ok": False, "error": scnet_data.get("error", "额度读取失败"), "accounts": []})
+            providers.append(dumate_balance())
             providers.extend(balances.all_balances())
             return self.send_json(200, {"ok": True, "providers": providers, "updatedAt": int(time.time() * 1000)})
         if path == "/api/state":
@@ -862,8 +1134,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/channels/claim":
             provider = body.get("provider")
             if provider == "dumate":
-                return self.send_json(400, {"ok": False, "error": "DuMate 桌面端不支持每日领取"})
-            result = scnet_claim() if provider == "scnet" else mp.claim_checkin(provider)
+                result = dumate_claim()
+            else:
+                result = scnet_claim() if provider == "scnet" else mp.claim_checkin(provider)
             return self.send_json(200 if result.get("ok") else 400, result)
         if path == "/api/channels/login/start":
             provider = body.get("provider")

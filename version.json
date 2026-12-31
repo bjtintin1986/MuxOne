@@ -1,7 +1,7 @@
 {
-  "version": "1.4.9",
+  "version": "1.5.0",
   "channel": "release",
-  "notes": "MuxOne 1.4.9: adds a DuMate local desktop reverse-proxy channel (Qianfan GLM-5) with automatic local port discovery.",
+  "notes": "MuxOne 1.5.0: DuMate real model catalog, points balance, daily check-in, and local port discovery.",
   "files": [
     "muxone_server.py",
     "muxone_providers.py",
@@ -24,6 +24,7 @@
     "dsh-plugin/package.json",
     "dsh-plugin/cordis.patch.yml",
     "dsh-plugin/README.md",
-    "muxone_dsh_sync.py"
+    "muxone_dsh_sync.py",
+    "muxone_dumate_cloud.js"
   ]
 }

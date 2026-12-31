@@ -10,7 +10,7 @@ MuxOne 是一个独立的多渠道路由网关：对外提供 OpenAI 兼容的 `
 - **Loomy**（讯飞）— `loomy/*`
 - **MiniMax Code** — `minimax/*`
 - **SCNet（曙光）** — `scnet/*`
-- **DuMate（百度千帆桌面端）** — `dumate/*`（自动读取本机已登录桌面端）
+- **DuMate（百度千帆桌面端）** — `dumate/*`（自动读取本机已登录桌面端，真实模型清单、积分余额与每日签到）
 
 > MuxOne 是独立项目，不依赖 scnet2api-hub 或 dsh-scnet-gateway 的进程、文件或后端。SCNet 渠道在 MuxOne 内通过 `api.scnet.cn` 官方接口独立实现。
 
@@ -32,7 +32,7 @@ python muxone_server.py --port 8792
 
 ## DeepSeek Harness
 
-`dsh-plugin/` 是 DSH 设置页的独立插件，设置列表名称为 **MuxOne Model Hub**，每个渠道独立成卡片并可展开管理，面板内另有「数据看板」「额度中心」标签页，并自动跟随 DSH 明暗主题。额度中心会读取 TRAE、Loomy、MiniMax Code 与 SCNet 的账号余额/免费额度。`llm-pi-ai` 中的五个名称是实际写入 DSH 配置的 provider 标识，不是链接、不能点击打开；在 DSH 的模型选择器中选中对应模型即可调用。五个 provider 均可在 DSH 模型选择器中选择；DuMate 需要本机 DuMate 桌面端保持登录。
+`dsh-plugin/` 是 DSH 设置页的独立插件，设置列表名称为 **MuxOne Model Hub**，每个渠道独立成卡片并可展开管理，面板内另有「数据看板」「额度中心」标签页，并自动跟随 DSH 明暗主题。额度中心会读取 TRAE、Loomy、MiniMax Code 与 SCNet 的账号余额/免费额度。`llm-pi-ai` 中的五个名称是实际写入 DSH 配置的 provider 标识，不是链接、不能点击打开；在 DSH 的模型选择器中选中对应模型即可调用。五个 provider 均可在 DSH 模型选择器中选择；DuMate 会自动读取本机已登录桌面端的真实模型清单，并在额度中心显示积分、支持每日领取。
 
 - `TRAE (MuxOne)` → `http://127.0.0.1:8792/v1`
 - `Loomy (MuxOne)` → `http://127.0.0.1:8792/v1`

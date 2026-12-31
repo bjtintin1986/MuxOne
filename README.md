@@ -44,6 +44,6 @@ MuxOne 每隔 6 小时检查一次更新，优先从国内镜像读取 `version.
 
 ## 许可
 
-MuxOne 采用三重许可：GPL-3.0-or-later、Apache-2.0、MIT。三项许可必须同时遵守，**不得任选其一**。
+MuxOne 采用三重许可：GPL-3.0-or-later、Apache-2.0、MIT。三项许可必须同时遵守。
 
 SPDX-License-Identifier: `GPL-3.0-or-later AND Apache-2.0 AND MIT`

@@ -332,6 +332,10 @@ function createHandler() {
         const { status, payload } = await gatewayJson("/api/channels");
         return send(res, status, payload);
       }
+      if (method === "GET" && route === "/usage") {
+        const { status, payload } = await gatewayJson("/api/usage");
+        return send(res, status, payload);
+      }
       if (method === "GET" && route === "/accounts") {
         const { status, payload } = await gatewayJson("/api/channels/accounts" + url.search);
         return send(res, status, payload);

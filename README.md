@@ -31,7 +31,7 @@ python muxone_server.py --port 8792
 
 ## DeepSeek Harness
 
-`dsh-plugin/` 提供了 DSH 设置页插件。安装后在设置列表出现 **MuxOne 模型管理**，每个渠道独立成卡片。`llm-pi-ai` 中每个渠道分别是独立 provider：
+`dsh-plugin/` 是 DSH 设置页的独立插件，设置列表名称为 **MuxOne Model Hub**，每个渠道独立成卡片并可展开管理，面板内另有「用量统计」标签页。`llm-pi-ai` 中的四个名称是实际写入 DSH 配置的 provider 标识，不是链接、不能点击打开；在 DSH 的模型选择器中选中对应模型即可调用。四个 provider 都已用真实 DSH 会话验证：
 
 - `TRAE (MuxOne)` → `http://127.0.0.1:8792/v1`
 - `Loomy (MuxOne)` → `http://127.0.0.1:8792/v1`

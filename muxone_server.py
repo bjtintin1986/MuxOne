@@ -20,8 +20,9 @@ from pathlib import Path
 
 import muxone_providers as mp
 import muxone_updater as updater
+import muxone_usage as usage_stats
 
-VERSION = "1.1.3"
+VERSION = "1.2.0"
 ROOT = Path(__file__).resolve().parent
 ACCOUNTS_DIR = ROOT / "accounts"
 SCNET_PATH = ACCOUNTS_DIR / "scnet-keys.json"
@@ -183,6 +184,75 @@ def split_model(model):
     return "scnet", model
 
 
+def _normalize_usage(raw):
+    if not isinstance(raw, dict):
+        return None
+    prompt = int(raw.get("prompt_tokens") or raw.get("input_tokens") or 0)
+    completion = int(raw.get("completion_tokens") or raw.get("output_tokens") or 0)
+    total = int(raw.get("total_tokens") or (prompt + completion))
+    if not prompt and not completion and not total:
+        return None
+    return {"promptTokens": prompt, "completionTokens": completion, "totalTokens": total}
+
+
+class _UsageScanner:
+    def __init__(self):
+        self.buf = b""
+        self.usage = None
+        self.saw_usage = False
+
+    def feed(self, chunk):
+        if isinstance(chunk, str):
+            chunk = chunk.encode("utf-8")
+        self.buf += bytes(chunk)
+        if len(self.buf) > 2_000_000:
+            self.buf = self.buf[-1_000_000:]
+        self._drain(False)
+
+    def _drain(self, final):
+        while True:
+            index = self.buf.find(b"\n")
+            if index == -1:
+                break
+            line = self.buf[:index]
+            self.buf = self.buf[index + 1:]
+            self._line(line)
+        if final and self.buf:
+            self._line(self.buf)
+            self.buf = b""
+
+    def _line(self, line):
+        text = line.strip()
+        if not text:
+            return
+        if text.startswith(b"data:"):
+            text = text[5:].strip()
+        if not text or text == b"[DONE]":
+            return
+        try:
+            obj = json.loads(text.decode("utf-8", "replace"))
+        except Exception:
+            return
+        if isinstance(obj, dict):
+            found = _normalize_usage(obj.get("usage"))
+            if found:
+                self.usage = found
+                self.saw_usage = True
+
+    def finish(self):
+        if not self.saw_usage and self.buf:
+            try:
+                obj = json.loads(self.buf.decode("utf-8", "replace"))
+                if isinstance(obj, dict):
+                    found = _normalize_usage(obj.get("usage"))
+                    if found:
+                        self.usage = found
+            except Exception:
+                pass
+        self._drain(True)
+        return self.usage
+
+
 def _restart_self():
     args = [sys.executable, str(Path(__file__).resolve()), "--port", str(server_port[0])]
     flags = subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0
@@ -303,6 +373,10 @@ class Handler(BaseHTTPRequestHandler):
             if provider == "minimax":
                 return self.send_json(200, {"ok": True, **mp.login_status("minimax")})
             return self.send_json(404, {"ok": False, "error": "该渠道不支持设备码登录"})
+        if path == "/api/usage":
+            result = usage_stats.summary()
+            result["ok"] = True
+            return self.send_json(200, result)
         if path == "/api/state":
             return self.send_json(200, {"ok": True, "version": VERSION, "endpoint": "http://127.0.0.1:%s/v1" % server_port[0],
                                         "channels": channel_list(), "models": all_models()})
@@ -423,6 +497,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             result = mp.forward(provider, payload, model)
         except mp.ProviderError as exc:
+            usage_stats.record(provider, model, False, exc.status)
             try:
                 obj = json.loads(exc.body)
             except Exception:
@@ -434,21 +509,25 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-cache")
         self.send_header("Access-Control-Allow-Origin", "*")
         self.end_headers()
+        scanner = _UsageScanner()
         try:
             body = result.body
             if isinstance(body, (bytes, bytearray)):
+                scanner.feed(body)
                 self.wfile.write(bytes(body))
             elif hasattr(body, "read"):
                 while True:
                     chunk = body.read(8192)
                     if not chunk:
                         break
+                    scanner.feed(chunk)
                     self.wfile.write(chunk)
                     self.wfile.flush()
             else:
                 for chunk in body:
                     if isinstance(chunk, str):
                         chunk = chunk.encode("utf-8")
+                    scanner.feed(chunk)
                     self.wfile.write(chunk)
                     self.wfile.flush()
         except Exception:
@@ -458,6 +537,7 @@ class Handler(BaseHTTPRequestHandler):
                 result.body.close()
             except Exception:
                 pass
+        usage_stats.record(provider, model, True, 200, scanner.finish())
 
     def scnet_error(self, status, body):
         try:
@@ -469,9 +549,11 @@ class Handler(BaseHTTPRequestHandler):
     def scnet_chat(self, payload, model):
         cfg = load_scnet()
         if not cfg.get("enabled", True):
+            usage_stats.record("scnet", model, False, 503)
             return self.send_json(503, {"error": {"message": "SCNet channel is disabled"}})
         keys = scnet_keys(cfg)
         if not keys:
+            usage_stats.record("scnet", model, False, 503)
             return self.send_json(503, {"error": {"message": "No available SCNet API key"}})
         stream = bool(payload.get("stream"))
         request_payload = dict(payload)
@@ -496,8 +578,10 @@ class Handler(BaseHTTPRequestHandler):
                 last_error = (exc.code, body)
                 if exc.code in (401, 402, 403, 429):
                     continue
+                usage_stats.record("scnet", model, False, exc.code)
                 return self.scnet_error(exc.code, body)
             except Exception as exc:
+                usage_stats.record("scnet", model, False, 502)
                 return self.send_json(502, {"error": {"message": str(exc)}})
             if stream:
                 self.send_response(200)
@@ -505,21 +589,26 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header("Cache-Control", "no-cache")
                 self.send_header("Access-Control-Allow-Origin", "*")
                 self.end_headers()
+                scanner = _UsageScanner()
                 try:
                     while True:
                         chunk = resp.read(8192)
                         if not chunk:
                             break
+                        scanner.feed(chunk)
                         self.wfile.write(chunk)
                         self.wfile.flush()
                 except Exception:
                     pass
                 finally:
                     resp.close()
+                usage_stats.record("scnet", model, True, 200, scanner.finish())
                 return
             data_bytes = resp.read()
             ctype = resp.headers.get("content-type") or "application/json"
             resp.close()
+            scanner = _UsageScanner()
+            scanner.feed(data_bytes)
             self.send_response(200)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(data_bytes)))
@@ -527,9 +616,12 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Access-Control-Allow-Origin", "*")
             self.end_headers()
             self.wfile.write(data_bytes)
+            usage_stats.record("scnet", model, True, 200, scanner.finish())
             return
         if last_error:
+            usage_stats.record("scnet", model, False, last_error[0])
             return self.scnet_error(last_error[0], last_error[1])
+        usage_stats.record("scnet", model, False, 503)
         return self.send_json(503, {"error": {"message": "No available SCNet API key"}})
 
 

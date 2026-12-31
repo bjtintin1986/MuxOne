@@ -1,7 +1,7 @@
 {
-  "version": "1.4.2",
+  "version": "1.4.3",
   "channel": "release",
-  "notes": "MuxOne 1.4.2: redesigned channel management tab and account reordering.",
+  "notes": "MuxOne 1.4.3: unified browser login, clickable model list, and expandable quota center.",
   "files": [
     "muxone_server.py",
     "muxone_providers.py",

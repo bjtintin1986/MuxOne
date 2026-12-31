@@ -163,6 +163,18 @@ window.__ModuleLoader__.load({
 .mxo_ch_addbox{padding:12px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-alias-bg-layer-2);display:flex;flex-direction:column;gap:10px}
 .mxo_ch_msg{font-size:12px;color:var(--dsw-alias-label-secondary)}
 .mxo_ch_muted{font-size:12px;color:var(--dsw-alias-label-secondary)}
+.mxo_ch_ddbtn{appearance:none;border:0;background:transparent;cursor:pointer;font-family:inherit}
+.mxo_ch_ddbtn:hover{color:var(--dsw-alias-label-primary)}
+.mxo_ch_models{display:flex;flex-direction:column;gap:4px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-alias-bg-layer-2);padding:6px;max-height:220px;overflow:auto}
+.mxo_ch_model{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:6px 8px;border-radius:6px;font-size:12px}
+.mxo_ch_model:hover{background:var(--dsw-alias-bg-layer-1)}
+.mxo_ch_model_name{color:var(--dsw-alias-label-primary);font-weight:500;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mxo_ch_model_id{color:var(--dsw-alias-label-secondary);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mxo_quota_card{cursor:pointer}
+.mxo_quota_head{gap:12px;align-items:flex-start}
+.mxo_quota_chev{font-size:12px;color:var(--dsw-alias-label-secondary);margin-left:6px;flex:0 0 auto}
+.mxo_quota_details{margin-top:10px;display:flex;flex-direction:column;gap:8px;cursor:default}
+.mxo_quota_section{font-size:12px;color:var(--dsw-alias-label-secondary);margin-top:2px}
 `;
 
     function useChannels() {
@@ -199,6 +211,8 @@ window.__ModuleLoader__.load({
       const [msg, setMsg] = useState("");
       const [login, setLogin] = useState(null);
       const [showAdd, setShowAdd] = useState(false);
+      const [showModels, setShowModels] = useState(false);
+      const [models, setModels] = useState(null);
 
       const loadAccounts = useCallback(async () => {
         try {
@@ -338,7 +352,8 @@ window.__ModuleLoader__.load({
             body: JSON.stringify({ provider: channel.id }),
           });
           setLogin(payload);
-          if (payload.verificationUri) window.open(payload.verificationUri, "_blank", "noopener,noreferrer");
+          const target = payload.verificationUri || payload.loginUrl;
+          if (target) window.open(target, "_blank", "noopener,noreferrer");
         } catch (err) {
           setMsg(`发起登录失败：${err.message}`);
         } finally {
@@ -361,6 +376,17 @@ window.__ModuleLoader__.load({
           }
         } catch (err) {
           setMsg(`检查登录状态失败：${err.message}`);
+        }
+      };
+
+      const loadModels = async () => {
+        setShowModels((value) => !value);
+        if (models) return;
+        try {
+          const payload = await apiJson(`/channels/models?provider=${encodeURIComponent(channel.id)}`, { headers: { accept: "application/json" } });
+          setModels(payload.models || []);
+        } catch (err) {
+          setMsg(`读取模型失败：${err.message}`);
         }
       };
 
@@ -421,16 +447,11 @@ window.__ModuleLoader__.load({
           h("div", null, "打开链接登录：", h("a", { href: login.verificationUri, target: "_blank", rel: "noreferrer" }, login.verificationUri)),
           h("div", { className: "mxo_hint" }, "授权完成后点击「检查登录状态」。"),
         ) : null,
-        h("div", { className: "mxo_ch_toolbar" },
-          h("input", { className: "mxo_input", placeholder: channel.id === "scnet" ? "粘贴 SCNet API Key" : "粘贴 access token", value: token, onChange: (e) => setToken(e.target.value), autoComplete: "off" }),
-          h("input", { className: "mxo_input", placeholder: "账号名称（可选）", value: name, onChange: (e) => setName(e.target.value) }),
-          h("button", { type: "button", className: "mxo_ch_tbtn", disabled: busy === "add", onClick: addAccount }, busy === "add" ? "保存中…" : "保存账号"),
-        ),
       ) : null;
 
       return h("div", { className: "mxo_ch_manage", style: { marginLeft: "50px" } },
         h("div", { className: "mxo_ch_toolbar" },
-          h("button", { type: "button", className: "mxo_ch_tbtn", onClick: () => setShowAdd((value) => !value) }, showAdd ? "收起添加" : "添加账号"),
+          h("button", { type: "button", className: "mxo_ch_tbtn", disabled: busy === "login" || (login && login.state === "waiting"), onClick: () => { void startLogin(); } }, busy === "login" || (login && login.state === "waiting") ? "浏览器登录中…" : "添加账号"),
           h("button", { type: "button", className: "mxo_ch_tbtn", disabled: true, title: "当前渠道暂不支持续期" }, "续期"),
           h("button", { type: "button", className: "mxo_ch_tbtn", disabled: busy === "refresh", onClick: async () => {
             setBusy("refresh");
@@ -441,9 +462,23 @@ window.__ModuleLoader__.load({
           } }, busy === "refresh" ? "刷新中…" : "刷新余额"),
           h("button", { type: "button", className: "mxo_ch_tbtn", disabled: true, title: "当前渠道暂不支持一键领取" }, "一键领取"),
           h("span", { className: "mxo_ch_dd" }, `▾ 账号 (${accounts ? accounts.length : 0})`),
-          h("span", { className: "mxo_ch_dd" }, "▸ 模型"),
+          h("button", { type: "button", className: "mxo_ch_dd mxo_ch_ddbtn", onClick: () => { void loadModels(); } }, showModels ? "▾ 模型" : "▸ 模型"),
         ),
-        addBox,
+        showModels ? h("div", { className: "mxo_ch_models" },
+          models === null
+            ? h("p", { className: "mxo_ch_muted" }, "读取模型列表中…")
+            : models.length === 0
+              ? h("p", { className: "mxo_ch_muted" }, "没有可用模型。")
+              : models.map((model) => h("div", { className: "mxo_ch_model", key: model.id },
+                  h("span", { className: "mxo_ch_model_name" }, model.name || model.id),
+                  h("span", { className: "mxo_ch_model_id" }, model.id),
+                )),
+        ) : null,
+        login ? h("div", { className: "mxo_login" },
+          login.userCode ? h("div", null, "验证码：", h("strong", null, login.userCode)) : null,
+          (login.verificationUri || login.loginUrl) ? h("div", null, "打开链接登录：", h("a", { href: login.verificationUri || login.loginUrl, target: "_blank", rel: "noreferrer" }, login.verificationUri || login.loginUrl)) : null,
+          h("div", { className: "mxo_hint" }, login.message || "浏览器已打开，完成登录后会自动保存账号。"),
+        ) : null,
         msg ? h("p", { className: "mxo_ch_msg" }, msg) : null,
         accountList,
       );
@@ -480,7 +515,6 @@ window.__ModuleLoader__.load({
       const [expanded, setExpanded] = useState(false);
       const [fullBalance, setFullBalance] = useState(false);
       const enabled = channel.enabled !== false;
-      const isScnet = channel.id === "scnet";
       const models = channel.models ?? 0;
       const total = channel.modelsTotal ?? models;
       const accounts = channel.accounts ?? 0;
@@ -512,13 +546,13 @@ window.__ModuleLoader__.load({
               h("span", { className: `mxo_dot${channel.connected ? " on" : ""}` }),
               channel.connected ? "已连接" : "未连接",
             ),
-            !isScnet ? h("button", {
+            h("button", {
               type: "button",
               className: `mxo_track${enabled ? " on" : ""}`,
               disabled: channel.busy,
               title: enabled ? "点击停用该渠道" : "点击启用该渠道",
               onClick: () => onToggle(channel),
-            }, h("span", { className: "mxo_knob" })) : null,
+            }, h("span", { className: "mxo_knob" })),
             h("span", { className: "mxo_ch_toggle_label" }, "启用该渠道"),
             h("button", { type: "button", className: "mxo_ch_link", onClick: () => onHide && onHide(channel.id) }, "隐藏"),
           ),
@@ -590,7 +624,16 @@ window.__ModuleLoader__.load({
       return { quota, error, loading, reload };
     }
 
-    function QuotaView({ quota, error, loading, onRefresh }) {
+    function QuotaCard({ provider }) {
+      const [expanded, setExpanded] = useState(false);
+      const accounts = provider.accounts || [];
+      const records = provider.records || [];
+      const ok = provider.ok !== false;
+      const remain = Number(provider.remain) || 0;
+      const total = Number(provider.total) || 0;
+      const used = Number(provider.used) || Math.max(0, total - remain);
+      const pct = total > 0 ? Math.max(0, Math.min(100, (remain / total) * 100)) : 0;
+      const suffix = provider.unit === "Token" ? " Token" : " 积分";
       const short = (value) => {
         const number = Number(value || 0);
         const abs = Math.abs(number);
@@ -599,6 +642,68 @@ window.__ModuleLoader__.load({
         if (abs >= 1000) return `${(number / 1000).toFixed(1)}K`;
         return number.toLocaleString("zh-CN", { maximumFractionDigits: 2 });
       };
+      const meta = ok
+        ? (accounts.length ? `${accounts.length} 个账号` : (records.length ? `${records.length} 条额度` : (provider.id === "scnet" ? "SCNet 免费额度" : "暂无账号")))
+        : (provider.error || "读取失败");
+      const toggle = () => setExpanded((value) => !value);
+      return h("div", { className: "mxo_quota_card" },
+        h("div", {
+          className: "mxo_quota_head",
+          role: "button",
+          tabIndex: 0,
+          onClick: toggle,
+          onKeyDown: (event) => {
+            if (event.key === "Enter" || event.key === " ") {
+              event.preventDefault();
+              toggle();
+            }
+          },
+        },
+          h("div", { style: { display: "flex", alignItems: "center", gap: "8px", minWidth: 0 } },
+            h("div", null,
+              h("b", { className: "mxo_name" }, provider.name),
+              h("small", { className: "mxo_hint", style: { display: "block" } }, meta),
+            ),
+            h("span", { className: "mxo_quota_chev" }, expanded ? "▾" : "▸"),
+          ),
+          ok ? h("div", { style: { textAlign: "right", flex: "0 0 auto" } },
+            h("div", { className: "mxo_quota_remain" }, `${short(remain)}${suffix}`),
+            total > 0 ? h("small", { className: "mxo_hint" }, `总计 ${short(total)}${suffix}`) : null,
+          ) : null,
+        ),
+        ok && total > 0 ? h("div", { className: "mxo_progress" }, h("div", { style: { width: `${pct}%` } })) : null,
+        ok && total > 0 ? h("div", { className: "mxo_quota_small" }, h("span", null, `已用 ${short(used)}${suffix}`), h("span", null, `可用 ${short(remain)}${suffix}`)) : null,
+        expanded ? h("div", { className: "mxo_quota_details" },
+          accounts.length ? h(React.Fragment, null,
+            h("div", { className: "mxo_quota_section" }, "账号"),
+            accounts.map((account) => h("div", { key: account.id, className: "mxo_quota_record" },
+              h("div", null,
+                h("b", null, account.name),
+                account.ok
+                  ? h("small", null, `剩余 ${short(account.remain)}${account.unit === "积分" ? " 积分" : " Token"}`)
+                  : h("small", { className: "mxo_err" }, account.error || "读取失败"),
+              ),
+              account.ok && Number(account.total) > 0
+                ? h("div", { className: "mxo_numbers" }, h("span", null, `${short(account.remain)} / ${short(account.total)}`))
+                : null,
+            )),
+          ) : null,
+          records.length ? h(React.Fragment, null,
+            h("div", { className: "mxo_quota_section" }, "额度明细"),
+            records.map((record, index) => h("div", { key: `${record.model}-${index}`, className: "mxo_quota_record" },
+              h("div", null,
+                h("b", null, record.model),
+                record.expireTime ? h("small", null, `到期 ${record.expireTime}`) : null,
+              ),
+              h("div", { className: "mxo_numbers" }, h("span", null, `剩余 ${short(record.remain)} / ${short(record.total)}`)),
+            )),
+          ) : null,
+          !accounts.length && !records.length ? h("p", { className: "mxo_hint" }, "暂无明细") : null,
+        ) : null,
+      );
+    }
+
+    function QuotaView({ quota, error, loading, onRefresh }) {
       if (error) return h("div", { className: "mxo_quota" }, h("p", { className: "mxo_err" }, `读取额度失败：${error}`), h("button", { type: "button", className: "mxo_btn", onClick: onRefresh }, "重试"));
       if (!quota) return h("div", { className: "mxo_quota" }, h("p", { className: "mxo_loading" }, "加载额度中心…"));
       const providers = quota.providers || [];
@@ -606,62 +711,11 @@ window.__ModuleLoader__.load({
         h("div", { className: "mxo_usage_top" },
           h("div", null,
             h("h3", null, "额度中心"),
-            h("p", null, "TRAE、Loomy、MiniMax Code 与 SCNet 的账号余额/免费额度。"),
+            h("p", null, "TRAE、Loomy、MiniMax Code 与 SCNet 的账号余额/免费额度。点击卡片展开明细。"),
           ),
           h("button", { type: "button", className: "mxo_btn", disabled: loading, onClick: onRefresh }, loading ? "刷新中…" : "刷新"),
         ),
-        providers.map((provider) => {
-          const accounts = provider.accounts || [];
-          const records = provider.records || [];
-          const ok = provider.ok !== false;
-          const remain = Number(provider.remain) || 0;
-          const total = Number(provider.total) || 0;
-          const used = Number(provider.used) || Math.max(0, total - remain);
-          const pct = total > 0 ? Math.max(0, Math.min(100, (remain / total) * 100)) : 0;
-          const suffix = provider.unit === "Token" ? " Token" : " 积分";
-          return h("div", { key: provider.id, className: "mxo_quota_card" },
-            h("div", { className: "mxo_quota_head" },
-              h("div", null,
-                h("b", { className: "mxo_name" }, provider.name),
-                h("small", { className: "mxo_hint" }, ok ? (accounts.length ? `${accounts.length} 个账号` : (provider.id === "scnet" ? "SCNet 免费额度" : "暂无账号")) : (provider.error || "读取失败")),
-              ),
-              ok
-                ? h("div", { style: { textAlign: "right" } },
-                    h("div", { className: "mxo_quota_remain" }, `${short(remain)}${suffix}`),
-                    total > 0 ? h("small", { className: "mxo_hint" }, `总计 ${short(total)}${suffix}`) : null,
-                  )
-                : null,
-            ),
-            ok && total > 0 ? h("div", { className: "mxo_progress" }, h("div", { style: { width: `${pct}%` } })) : null,
-            ok && total > 0 ? h("div", { className: "mxo_quota_small" }, h("span", null, `已用 ${short(used)}${suffix}`), h("span", null, `可用 ${short(remain)}${suffix}`)) : null,
-            accounts.length
-              ? h("div", { className: "mxo_quota_records" },
-                  accounts.map((account) => h("div", { key: account.id, className: "mxo_quota_record" },
-                    h("div", null,
-                      h("b", null, account.name),
-                      account.ok
-                        ? h("small", null, `剩余 ${short(account.remain)}${account.unit === "积分" ? " 积分" : " Token"}`)
-                        : h("small", { className: "mxo_err" }, account.error || "读取失败"),
-                    ),
-                    account.ok && Number(account.total) > 0
-                      ? h("div", { className: "mxo_numbers" }, h("span", null, `${short(account.remain)} / ${short(account.total)}`))
-                      : null,
-                  )),
-                )
-              : null,
-            records.length
-              ? h("div", { className: "mxo_quota_records", style: { marginTop: "4px" } },
-                  records.map((record, index) => h("div", { key: `${record.model}-${index}`, className: "mxo_quota_record" },
-                    h("div", null,
-                      h("b", null, record.model),
-                      record.expireTime ? h("small", null, `到期 ${record.expireTime}`) : null,
-                    ),
-                    h("div", { className: "mxo_numbers" }, h("span", null, `剩余 ${short(record.remain)} / ${short(record.total)}`)),
-                  )),
-                )
-              : null,
-          );
-        }),
+        providers.map((provider) => h(QuotaCard, { key: provider.id, provider })),
         h("p", { className: "mxo_hint" }, "余额来自各平台账号，可能有延迟；Token 单位为 SCNet 免费额度。"),
       );
     }
@@ -838,7 +892,6 @@ window.__ModuleLoader__.load({
       };
 
       const toggle = async (channel) => {
-        if (channel.id === "scnet") return;
         const next = !(channel.enabled !== false);
         setSaving(channel.id);
         try {

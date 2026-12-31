@@ -1,4 +1,6 @@
 import net from "node:net";
+import http from "node:http";
+import crypto from "node:crypto";
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync, unlinkSync } from "node:fs";
 import { homedir } from "node:os";
@@ -13,6 +15,12 @@ const SCNET_SESSION_FILE = join(homedir(), ".dsh", "muxone-scnet-session.json");
 
 let scnetLogin = { state: "idle", error: "" };
 let scnetLoginChild = null;
+let traeLogin = { state: "idle", error: "", loginUrl: "" };
+let traeServer = null;
+let loomyLogin = { state: "idle", error: "" };
+let loomyLoginChild = null;
+const LOOMY_PROFILE_DIR = join(homedir(), ".dsh", "muxone-loomy-browser-profile");
+const LOOMY_LOGIN_URL = "https://loomy.xunfei.cn/web/login";
 
 function readBody(req) {
   return new Promise((resolve) => {
@@ -321,6 +329,134 @@ async function startScnetLogin() {
   }
 }
 
+function startTraeLogin() {
+  if (traeLogin.state === "waiting" && traeLogin.loginUrl) {
+    return Promise.resolve({ ok: true, state: "waiting", loginUrl: traeLogin.loginUrl });
+  }
+  if (traeServer) {
+    try { traeServer.close(); } catch {}
+    traeServer = null;
+  }
+  const machineId = crypto.randomBytes(32).toString("hex");
+  const deviceId = Array.from(crypto.randomBytes(15)).map((b) => String(b % 10)).join("");
+  return new Promise((resolve) => {
+    let settled = false;
+    const done = (result) => { if (settled) return; settled = true; resolve(result); };
+    const server = http.createServer((req, res) => {
+      const url = new URL(req.url ?? "/", "http://127.0.0.1");
+      if (!url.pathname.startsWith("/authorize")) {
+        res.writeHead(404);
+        res.end();
+        return;
+      }
+      const query = url.searchParams;
+      const parseParam = (raw) => {
+        if (!raw) return null;
+        for (const candidate of [raw, (() => { try { return decodeURIComponent(raw); } catch { return raw; } })()]) {
+          try {
+            const value = JSON.parse(candidate);
+            if (value && typeof value === "object") return value;
+          } catch {}
+        }
+        return null;
+      };
+      const userInfo = parseParam(query.get("userInfo")) || {};
+      const userJwt = parseParam(query.get("userJwt")) || {};
+      const refreshToken = query.get("refreshToken") || userJwt.RefreshToken || "";
+      const accessToken = query.get("accessToken") || (!refreshToken ? userJwt.Token : "") || "";
+      const uid = userInfo.UserID || userInfo.uid || "";
+      const name = userInfo.ScreenName || userInfo.nickname || "TRAE";
+      void (async () => {
+        try {
+          const { status, payload } = await gatewayJson("/api/channels/login/trae/complete", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ refreshToken, accessToken, uid, name, machineId, deviceId }),
+          });
+          if (status >= 400 || payload.ok === false) throw new Error(payload.error || `HTTP ${status}`);
+          traeLogin = { state: "done", error: "", loginUrl: "" };
+          res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+          res.end("<html><body style=\"font-family:sans-serif;padding:40px\">TRAE 登录成功，可以关闭此窗口并返回 DSH。</body></html>");
+          done({ ok: true, state: "done" });
+        } catch (error) {
+          traeLogin = { state: "error", error: String(error?.message || error), loginUrl: "" };
+          res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+          res.end(`<html><body style="font-family:sans-serif;padding:40px">TRAE 登录失败：${traeLogin.error}</body></html>`);
+          done({ ok: false, state: "error", error: traeLogin.error });
+        } finally {
+          try { server.close(); } catch {}
+          if (traeServer === server) traeServer = null;
+        }
+      })();
+    });
+    server.on("error", (error) => {
+      traeLogin = { state: "error", error: String(error?.message || error), loginUrl: "" };
+      done({ ok: false, state: "error", error: traeLogin.error });
+    });
+    server.listen(0, "127.0.0.1", () => {
+      traeServer = server;
+      const port = server.address().port;
+      const callbackUrl = `http://127.0.0.1:${port}/authorize`;
+      const params = new URLSearchParams({
+        login_version: "1",
+        auth_from: "solo",
+        login_channel: "native_ide",
+        plugin_version: "2.3.62834",
+        auth_type: "local",
+        client_id: "en1oxy7wnw8j9n",
+        redirect: "0",
+        login_trace_id: (machineId + deviceId).slice(-16).padStart(16, "0"),
+        auth_callback_url: callbackUrl,
+        machine_id: machineId,
+        device_id: deviceId,
+        x_device_id: deviceId,
+        x_machine_id: machineId,
+        x_device_brand: "PC",
+        x_device_type: "PC",
+        x_os_version: "1.0",
+        x_app_version: "3.4.38",
+        x_app_type: "stable",
+      });
+      const loginUrl = "https://www.trae.cn/authorization?" + params.toString();
+      traeLogin = { state: "waiting", error: "", loginUrl };
+      done({ ok: true, state: "waiting", loginUrl });
+    });
+  });
+}
+
+async function loomyAccountCount() {
+  const { status, payload } = await gatewayJson("/api/channels/accounts?provider=loomy");
+  if (status >= 400 || !payload || payload.ok === false) return 0;
+  return Array.isArray(payload.accounts) ? payload.accounts.length : 0;
+}
+
+async function pollLoomyLogin(initialCount) {
+  const started = Date.now();
+  while (Date.now() - started < 10 * 60 * 1000) {
+    await sleep(2000);
+    if (loomyLogin.state !== "waiting") return;
+    try {
+      const count = await loomyAccountCount();
+      if (count > initialCount) {
+        loomyLogin = { state: "done", error: "" };
+        return;
+      }
+    } catch {}
+  }
+  if (loomyLogin.state === "waiting") loomyLogin = { state: "error", error: "Loomy 登录超时" };
+}
+
+async function startLoomyLogin() {
+  const pageUrl = `${GATEWAY}/loomy/login`;
+  if (loomyLogin.state === "waiting") {
+    return { ok: true, state: "waiting", verificationUri: pageUrl, message: "浏览器登录中，请完成短信登录" };
+  }
+  const initialCount = await loomyAccountCount();
+  loomyLogin = { state: "waiting", error: "" };
+  void pollLoomyLogin(initialCount);
+  return { ok: true, state: "waiting", verificationUri: pageUrl, message: "已打开 Loomy 登录页，请完成短信登录" };
+}
+
 function createHandler() {
   return async function handler(req, res) {
     const url = new URL(req.url ?? "/", "http://localhost");
@@ -330,6 +466,10 @@ function createHandler() {
     try {
       if (method === "GET" && route === "/channels") {
         const { status, payload } = await gatewayJson("/api/channels");
+        return send(res, status, payload);
+      }
+      if (method === "GET" && route === "/channels/models") {
+        const { status, payload } = await gatewayJson("/api/channels/models" + url.search);
         return send(res, status, payload);
       }
       if (method === "GET" && route === "/usage") {
@@ -369,6 +509,8 @@ function createHandler() {
       if (method === "GET" && route === "/login/status") {
         const provider = url.searchParams.get("provider");
         if (provider === "scnet") return send(res, 200, { ok: true, ...scnetLogin });
+        if (provider === "trae") return send(res, 200, { ok: true, ...traeLogin });
+        if (provider === "loomy") return send(res, 200, { ok: true, ...loomyLogin });
         const { status, payload } = await gatewayJson("/api/channels/login/status" + url.search);
         return send(res, status, payload);
       }
@@ -385,6 +527,14 @@ function createHandler() {
         const body = await readBody(req);
         if (body.provider === "scnet") {
           const result = await startScnetLogin();
+          return send(res, result.ok ? 200 : 500, result);
+        }
+        if (body.provider === "trae") {
+          const result = await startTraeLogin();
+          return send(res, result.ok ? 200 : 500, result);
+        }
+        if (body.provider === "loomy") {
+          const result = await startLoomyLogin();
           return send(res, result.ok ? 200 : 500, result);
         }
         const { status, payload } = await gatewayJson("/api/channels/login/start", {

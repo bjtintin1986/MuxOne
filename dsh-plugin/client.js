@@ -167,14 +167,14 @@ window.__ModuleLoader__.load({
 
       return h(
         "div",
-        { className: "mxo_panel", "aria-label": "MuxOne 模型管理" },
+        { className: "mxo_panel", "aria-label": "MuxOne Model Hub" },
         h(
           "div",
           { className: "mxo_head" },
           h(
             "div",
             null,
-            h("h2", { className: "mxo_title" }, "MuxOne 模型管理"),
+            h("h2", { className: "mxo_title" }, "MuxOne Model Hub"),
             h(
               "p",
               { className: "mxo_desc" },
@@ -214,14 +214,14 @@ window.__ModuleLoader__.load({
 
       ctx.slots.inject("settings.models.footer", () =>
         ctx.slots.register(
-          { name: "settings.models.footer", id: "dsh-muxone-models", order: 12, label: () => "MuxOne 模型管理" },
+          { name: "settings.models.footer", id: "dsh-muxone-models", order: 12, label: () => "MuxOne Model Hub" },
           () => h(MuxOnePanel),
         ),
       );
 
       ctx.slots.inject("settings.section", () =>
         ctx.slots.register(
-          { name: "settings.section", id: "muxone", order: 45, label: () => "MuxOne 模型管理" },
+          { name: "settings.section", id: "muxone", order: 45, label: () => "MuxOne Model Hub" },
           () => h(MuxOnePanel),
         ),
       );

@@ -1,6 +1,6 @@
 import net from "node:net";
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync, unlinkSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -9,6 +9,7 @@ const GATEWAY = "http://127.0.0.1:8792";
 const SCNET_ORIGIN = "https://www.scnet.cn";
 const CONSOLE_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36";
 const SCNET_PROFILE_DIR = join(homedir(), ".dsh", "muxone-scnet-browser-profile");
+const SCNET_SESSION_FILE = join(homedir(), ".dsh", "muxone-scnet-session.json");
 
 let scnetLogin = { state: "idle", error: "" };
 let scnetLoginChild = null;
@@ -172,6 +173,55 @@ async function createKeyFromBrowserSession(session) {
   };
 }
 
+function resolveAcctId(info) {
+  const rows = listOf(info);
+  const row = rows.find((r) => String(r?.acctRole || "").toLowerCase() === "leader" && (r.acctId || r.accountId)) || rows.find((r) => r?.acctId || r?.accountId);
+  return row ? String(row.acctId || row.accountId || "") : "";
+}
+
+async function fetchFreeCredits(cookie) {
+  const session = { cookie, token: "" };
+  const info = await consoleRequest(session, "GET", "/acx/user/accounts/account-user-info");
+  const acctId = resolveAcctId(info);
+  if (!acctId) throw new Error("未找到平台账户 ID");
+  const data = await consoleRequest(session, "POST", "/acx/charge/account/llmapi/resource/list/statistics", { accountId: acctId, page: 1, size: 100 });
+  const rows = listOf(data);
+  const active = rows.filter((r) => r && (!r.status || r.status === "enable"));
+  const remain = Number(data?.totalBalance) > 0 ? Number(data?.totalBalance) || 0 : active.reduce((sum, r) => sum + (Number(r.balance ?? r.remain) || 0), 0);
+  const total = Number(data?.totalPurchaseCount) > 0 ? Number(data?.totalPurchaseCount) || 0 : active.reduce((sum, r) => sum + (Number(r.purchaseCount ?? r.total) || 0), 0);
+  const used = Number(data?.totalUsed) || Math.max(0, total - remain);
+  return { ok: true, remain, total, used, accountId: acctId, records: active.map((r) => ({
+    model: String(r.resourceId || r.model || ""),
+    total: Number(r.purchaseCount ?? r.total) || 0,
+    remain: Number(r.balance ?? r.remain) || 0,
+    expireTime: r.expireTime || "",
+  })).filter((r) => r.model) };
+}
+
+async function readScnetSession() {
+  try {
+    return JSON.parse(readFileSync(SCNET_SESSION_FILE, "utf8"));
+  } catch {
+    return null;
+  }
+}
+
+function saveScnetSession(cookie) {
+  try {
+    writeFileSync(SCNET_SESSION_FILE, JSON.stringify({ cookie, updatedAt: Date.now() }), "utf8");
+  } catch {}
+}
+
+async function queryScnetQuota() {
+  const saved = await readScnetSession();
+  if (!saved || !saved.cookie) return { ok: false, error: "尚未绑定 SCNet 控制台会话，请先完成浏览器登录" };
+  try {
+    return await fetchFreeCredits(saved.cookie);
+  } catch (error) {
+    return { ok: false, error: String(error?.message || error) };
+  }
+}
+
 async function pollScnetLogin(port, child) {
   const started = Date.now();
   while (Date.now() - started < 10 * 60 * 1000) {
@@ -195,15 +245,23 @@ async function pollScnetLogin(port, child) {
       if (!cookie.toLowerCase().includes("token=")) continue;
       const session = { cookie, token: "" };
       const info = await consoleRequest(session, "GET", "/acx/user/accounts/account-user-info");
-      if (!listOf(info).length) continue;
-      const created = await createKeyFromBrowserSession(session);
-      const added = await gatewayJson("/api/channels/accounts", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ provider: "scnet", action: "add", token: created.apiKey, name: created.displayName }),
-      });
-      if (added.status >= 400) throw new Error("SCNet API key created but MuxOne rejected it");
-      scnetLogin = { state: "done", error: "", name: created.displayName };
+      const infoRows = listOf(info);
+      if (!infoRows.length) continue;
+      saveScnetSession(cookie);
+      const user = infoRows[0] || {};
+      const displayName = String(user.fullName || user.userName || "SCNet");
+      const existing = await gatewayJson("/api/channels/accounts?provider=scnet");
+      const accountCount = Array.isArray(existing?.payload?.accounts) ? existing.payload.accounts.length : 0;
+      if (accountCount === 0) {
+        const created = await createKeyFromBrowserSession(session);
+        const added = await gatewayJson("/api/channels/accounts", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ provider: "scnet", action: "add", token: created.apiKey, name: created.displayName }),
+        });
+        if (added.status >= 400) throw new Error("SCNet API key created but MuxOne rejected it");
+      }
+      scnetLogin = { state: "done", error: "", name: displayName };
       try {
         child.kill();
       } catch {}
@@ -277,6 +335,12 @@ function createHandler() {
       if (method === "GET" && route === "/accounts") {
         const { status, payload } = await gatewayJson("/api/channels/accounts" + url.search);
         return send(res, status, payload);
+      }
+      if (method === "GET" && route === "/quota") {
+        const provider = url.searchParams.get("provider");
+        if (provider !== "scnet") return send(res, 400, { ok: false, error: "unsupported provider" });
+        const payload = await queryScnetQuota();
+        return send(res, 200, payload);
       }
       if (method === "GET" && route === "/login/status") {
         const provider = url.searchParams.get("provider");

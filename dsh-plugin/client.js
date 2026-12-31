@@ -115,6 +115,7 @@ window.__ModuleLoader__.load({
               setMsg("登录成功，账号已加入");
               await loadAccounts();
               await onChanged();
+              window.dispatchEvent(new Event("muxone-quota"));
             } else if (payload.state === "error") {
               setLogin(null);
               setMsg(payload.error || "登录失败");
@@ -264,6 +265,33 @@ window.__ModuleLoader__.load({
       );
     }
 
+    function ScnetQuota() {
+      const [quota, setQuota] = useState(null);
+      const load = useCallback(async () => {
+        try {
+          setQuota(await apiJson("/quota?provider=scnet", { headers: { accept: "application/json" } }));
+        } catch (err) {
+          setQuota({ ok: false, error: err.message });
+        }
+      }, []);
+      useEffect(() => {
+        void load();
+        const onRefresh = () => void load();
+        window.addEventListener("muxone-quota", onRefresh);
+        return () => window.removeEventListener("muxone-quota", onRefresh);
+      }, [load]);
+      const fmt = (n) => {
+        const v = Number(n) || 0;
+        if (v >= 1e9) return `${(v / 1e9).toFixed(2)}B`;
+        if (v >= 1e6) return `${(v / 1e6).toFixed(2)}M`;
+        if (v >= 1e3) return `${(v / 1e3).toFixed(1)}K`;
+        return String(v);
+      };
+      if (!quota) return h("span", { className: "mxo_hint" }, "免费额度读取中…");
+      if (!quota.ok) return h("span", { className: "mxo_hint" }, `免费额度：${quota.error}`);
+      return h("span", { className: "mxo_hint" }, `免费额度：${fmt(quota.remain)} / ${fmt(quota.total)}`);
+    }
+
     function ChannelCard({ channel, onToggle, onChanged }) {
       const [expanded, setExpanded] = useState(false);
       const enabled = channel.enabled !== false;
@@ -298,6 +326,7 @@ window.__ModuleLoader__.load({
         h("div", { className: "mxo_meta" },
           h("span", null, `账号 ${connectedAccounts}/${accounts}`),
           h("span", null, `模型 ${models}/${total}`),
+          channel.id === "scnet" && channel.connected ? h(ScnetQuota) : null,
           h("span", { className: `mxo_pill${channel.connected ? " on" : ""}` }, channel.rotation || "priority"),
           h("span", null, channel.tagline || ""),
         ),
@@ -335,7 +364,7 @@ window.__ModuleLoader__.load({
             h("h2", { className: "mxo_title" }, "MuxOne Model Hub"),
             h("p", { className: "mxo_desc" }, "四个渠道各自独立分组：TRAE (MuxOne)、Loomy (MuxOne)、MiniMax Code (MuxOne)、曙光 (MuxOne)。每个渠道独立启停、独立账号池。"),
           ),
-          h("button", { type: "button", className: "mxo_btn", onClick: () => void load() }, "刷新"),
+          h("button", { type: "button", className: "mxo_btn", onClick: () => { void load(); window.dispatchEvent(new Event("muxone-quota")); } }, "刷新"),
         ),
         error ? h("p", { className: "mxo_err" }, `读取 MuxOne 状态失败：${error}`) : null,
         !data && !error ? h("p", { className: "mxo_loading" }, "加载中…") : null,

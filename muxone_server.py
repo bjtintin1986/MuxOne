@@ -6,7 +6,9 @@ with scnet2api-hub or dsh-scnet-gateway.
 """
 import argparse
 import json
+import os
 import re
+import subprocess
 import sys
 import threading
 import time
@@ -17,8 +19,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import muxone_providers as mp
+import muxone_updater as updater
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 ROOT = Path(__file__).resolve().parent
 ACCOUNTS_DIR = ROOT / "accounts"
 SCNET_PATH = ACCOUNTS_DIR / "scnet-keys.json"
@@ -180,6 +183,34 @@ def split_model(model):
     return "scnet", model
 
 
+def _restart_self():
+    args = [sys.executable, str(Path(__file__).resolve()), "--port", str(server_port[0])]
+    flags = 0
+    if os.name == "nt":
+        flags = 0x00000008 | 0x00000200
+    subprocess.Popen(args, cwd=str(ROOT), creationflags=flags, close_fds=True)
+    os._exit(0)
+
+
+def schedule_restart(delay=1.5):
+    threading.Timer(delay, _restart_self).start()
+
+
+def auto_update_loop():
+    if os.environ.get("MUXONE_AUTO_UPDATE", "1") in ("0", "false", "False"):
+        return
+    while True:
+        try:
+            result = updater.check_update(VERSION)
+            if result.get("updateAvailable"):
+                updater.apply_update(result["manifest"], VERSION)
+                schedule_restart(2.0)
+                return
+        except Exception:
+            pass
+        time.sleep(6 * 3600)
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "MuxOne/" + VERSION
     protocol_version = "HTTP/1.1"
@@ -235,6 +266,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_html((ROOT / "dashboard.html").read_text(encoding="utf-8"))
         if path == "/health":
             return self.send_json(200, {"ok": True, "version": VERSION, "endpoint": "http://127.0.0.1:%s/v1" % server_port[0]})
+        if path == "/api/update/check":
+            try:
+                result = updater.check_update(VERSION)
+                result["ok"] = True
+                return self.send_json(200, result)
+            except Exception as exc:
+                return self.send_json(502, {"ok": False, "error": str(exc)})
         if path in ("/v1/models", "/models"):
             return self.send_json(200, {"object": "list", "data": all_models()})
         if path == "/api/channels":
@@ -272,6 +310,16 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(400, {"error": {"message": "Invalid JSON"}})
         if path in ("/v1/chat/completions", "/chat/completions"):
             return self.chat(body)
+        if path == "/api/update/apply":
+            try:
+                info = updater.check_update(VERSION)
+                if not info.get("updateAvailable"):
+                    return self.send_json(200, {"ok": True, "updated": False, "current": VERSION, "latest": info.get("latest")})
+                applied = updater.apply_update(info["manifest"], VERSION)
+                schedule_restart(1.5)
+                return self.send_json(200, {"ok": True, **applied, "restart": True})
+            except Exception as exc:
+                return self.send_json(502, {"ok": False, "error": str(exc)})
         if path == "/api/channels/accounts":
             return self.channels_account(body)
         if path == "/api/channels/settings":
@@ -489,8 +537,17 @@ def main():
     ACCOUNTS_DIR.mkdir(parents=True, exist_ok=True)
     mp.configure(str(ACCOUNTS_DIR))
     server_port[0] = args.port
-    httpd = ThreadingHTTPServer((args.host, args.port), Handler)
+    httpd = None
+    for _ in range(20):
+        try:
+            httpd = ThreadingHTTPServer((args.host, args.port), Handler)
+            break
+        except OSError:
+            time.sleep(0.5)
+    if httpd is None:
+        raise SystemExit("cannot bind http://%s:%s" % (args.host, args.port))
     server_ref[0] = httpd
+    threading.Thread(target=auto_update_loop, daemon=True).start()
     print("MuxOne %s listening on http://%s:%s" % (VERSION, args.host, args.port), flush=True)
     try:
         httpd.serve_forever()

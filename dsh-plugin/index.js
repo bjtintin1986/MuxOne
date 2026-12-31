@@ -336,6 +336,22 @@ function createHandler() {
         const { status, payload } = await gatewayJson("/api/channels/accounts" + url.search);
         return send(res, status, payload);
       }
+      if (method === "GET" && route === "/update/check") {
+        const { status, payload } = await gatewayJson("/api/update/check");
+        return send(res, status, payload);
+      }
+      if (method === "POST" && route === "/update/apply") {
+        try {
+          const { status, payload } = await gatewayJson("/api/update/apply", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(await readBody(req)),
+          });
+          return send(res, status, payload);
+        } catch (error) {
+          return send(res, 502, { ok: false, error: String(error?.message || error) });
+        }
+      }
       if (method === "GET" && route === "/quota") {
         const provider = url.searchParams.get("provider");
         if (provider !== "scnet") return send(res, 400, { ok: false, error: "unsupported provider" });

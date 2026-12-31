@@ -56,6 +56,9 @@ window.__ModuleLoader__.load({
 .mxo_login{border:1px solid var(--dsw-alias-border-l1);border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:6px;background:var(--dsw-alias-bg-layer-2);font-size:12px;line-height:1.6}
 .mxo_login a{color:#2563eb;word-break:break-all}
 .mxo_msg{font-size:12px;color:var(--dsw-alias-label-secondary)}
+.mxo_update{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;padding:9px 12px;font-size:12px;color:var(--dsw-alias-label-secondary)}
+.mxo_update.available{border-color:#f59e0b;background:rgba(245,158,11,.08);color:var(--dsw-alias-label-primary)}
+.mxo_update .mxo_actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 `;
 
     function useChannels() {
@@ -341,6 +344,44 @@ window.__ModuleLoader__.load({
     function MuxOnePanel() {
       const { data, error, load } = useChannels();
       const [saving, setSaving] = useState("");
+      const [update, setUpdate] = useState(null);
+      const [updateBusy, setUpdateBusy] = useState(false);
+      const [updateMsg, setUpdateMsg] = useState("");
+      const [applying, setApplying] = useState(false);
+
+      const checkUpdate = useCallback(async () => {
+        setUpdateBusy(true);
+        try {
+          const payload = await apiJson("/update/check", { headers: { accept: "application/json" } });
+          setUpdate(payload);
+        } catch (err) {
+          setUpdate({ ok: false, error: err.message });
+        } finally {
+          setUpdateBusy(false);
+        }
+      }, []);
+
+      useEffect(() => { void checkUpdate(); }, [checkUpdate]);
+
+      const applyUpdate = async () => {
+        if (!update || !update.latest) return;
+        setApplying(true);
+        setUpdateMsg("");
+        try {
+          const resp = await fetch(`${API}/update/apply`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({}),
+          });
+          const payload = await resp.json().catch(() => ({}));
+          if (!resp.ok || payload.ok === false) throw new Error(payload.error || `HTTP ${resp.status}`);
+          setUpdateMsg(`已更新到 ${payload.updated || update.latest}，MuxOne 正在重启…`);
+        } catch (err) {
+          setUpdateMsg(`更新请求已发送，MuxOne 正在重启（${err.message}）`);
+        } finally {
+          setApplying(false);
+        }
+      };
 
       const toggle = async (channel) => {
         if (channel.id === "scnet") return;
@@ -364,8 +405,27 @@ window.__ModuleLoader__.load({
             h("h2", { className: "mxo_title" }, "MuxOne Model Hub"),
             h("p", { className: "mxo_desc" }, "四个渠道各自独立分组：TRAE (MuxOne)、Loomy (MuxOne)、MiniMax Code (MuxOne)、曙光 (MuxOne)。每个渠道独立启停、独立账号池。"),
           ),
-          h("button", { type: "button", className: "mxo_btn", onClick: () => { void load(); window.dispatchEvent(new Event("muxone-quota")); } }, "刷新"),
+          h("div", { className: "mxo_actions" },
+            h("button", { type: "button", className: "mxo_btn", disabled: updateBusy, onClick: () => { void checkUpdate(); } }, updateBusy ? "检查中…" : "检查更新"),
+            h("button", { type: "button", className: "mxo_btn", onClick: () => { void load(); window.dispatchEvent(new Event("muxone-quota")); } }, "刷新"),
+          ),
         ),
+        updateMsg
+          ? h("div", { className: "mxo_update" }, updateMsg)
+          : update && update.ok && update.updateAvailable
+            ? h("div", { className: "mxo_update available" },
+                h("span", null, `发现新版本 ${update.latest}（当前 ${update.current || "1.0.0"}）`),
+                h("div", { className: "mxo_actions" },
+                  h("button", { type: "button", className: "mxo_btn primary", disabled: applying, onClick: applyUpdate }, applying ? "正在更新…" : "立即更新"),
+                ),
+              )
+            : update && update.ok
+              ? h("div", { className: "mxo_update" },
+                  h("span", null, `已是最新版本 ${update.current || "1.0.0"} · 每 6 小时自动检查更新`),
+                )
+              : update && update.error
+                ? h("div", { className: "mxo_update" }, `更新检查失败：${update.error}`)
+                : null,
         error ? h("p", { className: "mxo_err" }, `读取 MuxOne 状态失败：${error}`) : null,
         !data && !error ? h("p", { className: "mxo_loading" }, "加载中…") : null,
         h("div", { className: "mxo_cards" },

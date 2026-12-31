@@ -1,0 +1,20 @@
+{
+  "version": "1.1.0",
+  "channel": "release",
+  "notes": "MuxOne 1.1.0: add release-channel auto update.",
+  "files": [
+    "muxone_server.py",
+    "muxone_providers.py",
+    "muxone_updater.py",
+    "trae_agent_v3.py",
+    "trae_fingerprint.py",
+    "trae_aes.py",
+    "dashboard.html",
+    "version.json",
+    "dsh-plugin/index.js",
+    "dsh-plugin/client.js",
+    "dsh-plugin/package.json",
+    "dsh-plugin/cordis.patch.yml",
+    "dsh-plugin/README.md"
+  ]
+}

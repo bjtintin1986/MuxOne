@@ -16,19 +16,19 @@ window.__ModuleLoader__.load({
     ];
 
     const CSS = `
-.mxo_panel{--dsw-alias-border-l1:#22304a;--dsw-alias-border-l2:#3b537a;--dsw-alias-bg-layer-1:#0a1222;--dsw-alias-bg-layer-2:#111b30;--dsw-alias-label-primary:#e7eefc;--dsw-alias-label-secondary:#8ea3c4;position:relative;margin-top:20px;border:1px solid #22304a;border-radius:14px;background:radial-gradient(900px 300px at 5% 0%,rgba(56,189,248,.14),transparent 55%),radial-gradient(700px 240px at 100% 0%,rgba(139,92,246,.14),transparent 55%),#081120;padding:16px 18px 18px;display:flex;flex-direction:column;gap:14px;color:var(--dsw-alias-label-primary);box-sizing:border-box;box-shadow:0 18px 40px rgba(2,8,23,.32)}
+.mxo_panel{position:relative;margin-top:20px;border:1px solid var(--dsw-alias-border-l1);border-radius:14px;background:radial-gradient(900px 300px at 5% 0%,rgba(56,189,248,.10),transparent 55%),radial-gradient(700px 240px at 100% 0%,rgba(139,92,246,.10),transparent 55%),var(--dsw-alias-bg-layer-1);padding:16px 18px 18px;display:flex;flex-direction:column;gap:14px;color:var(--dsw-alias-label-primary);box-sizing:border-box;box-shadow:0 18px 40px rgba(2,8,23,.14)}
 .mxo_panel::before{content:"";position:absolute;inset:0 0 auto 0;height:1px;background:linear-gradient(90deg,transparent,#38bdf8,#8b5cf6,transparent);opacity:.9}
 .mxo_head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
-.mxo_title{margin:0;font-size:16px;font-weight:600;color:#f8fafc;text-shadow:0 0 18px rgba(56,189,248,.22)}
+.mxo_title{margin:0;font-size:16px;font-weight:600;color:var(--dsw-alias-label-primary);text-shadow:0 0 18px rgba(56,189,248,.18)}
 .mxo_desc{margin:6px 0 0;font-size:12px;line-height:1.6;color:var(--dsw-alias-label-secondary)}
-.mxo_btn{appearance:none;border:1px solid #2a3a57;border-radius:8px;background:#111b30;color:#dbe7ff;padding:7px 12px;font-size:12px;cursor:pointer;white-space:nowrap;transition:border-color .15s,color .15s,background .15s}
-.mxo_btn:hover{border-color:#38bdf8;color:#f8fafc}
+.mxo_btn{appearance:none;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);padding:7px 12px;font-size:12px;cursor:pointer;white-space:nowrap;transition:border-color .15s,color .15s,background .15s}
+.mxo_btn:hover{border-color:#38bdf8;color:var(--dsw-alias-label-primary)}
 .mxo_btn:disabled{opacity:.5;cursor:default}
-.mxo_btn.primary{background:linear-gradient(135deg,#38bdf8,#8b5cf6);color:#06121f;border-color:transparent;font-weight:700}
+.mxo_btn.primary{background:linear-gradient(135deg,#38bdf8,#8b5cf6);color:#fff;border-color:transparent;font-weight:700}
 .mxo_btn.danger{color:#fb7185}
 .mxo_cards{display:flex;flex-direction:column;gap:12px}
-.mxo_card{border:1px solid #1f2d47;border-radius:10px;padding:14px 16px;background:linear-gradient(135deg,#0f1a2e,#0c1526);display:flex;flex-direction:column;gap:10px}
-.mxo_card:hover{border-color:#2b4a70}
+.mxo_card{border:1px solid var(--dsw-alias-border-l1);border-radius:10px;padding:14px 16px;background:var(--dsw-alias-bg-layer-2);display:flex;flex-direction:column;gap:10px}
+.mxo_card:hover{border-color:#38bdf8}
 .mxo_row{display:flex;align-items:center;gap:12px;justify-content:space-between;flex-wrap:wrap}
 .mxo_id{display:flex;align-items:center;gap:10px;min-width:180px}
 .mxo_icon{width:34px;height:34px;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#fff;font-size:12px;font-weight:700;letter-spacing:.5px}
@@ -37,13 +37,13 @@ window.__ModuleLoader__.load({
 .mxo_state{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--dsw-alias-label-secondary)}
 .mxo_dot{width:8px;height:8px;border-radius:50%;background:#9ca3af}
 .mxo_dot.on{background:#22c55e}
-.mxo_track{width:34px;height:20px;border-radius:999px;background:#22304a;position:relative;transition:background .15s;cursor:pointer;border:0;padding:0}
+.mxo_track{width:34px;height:20px;border-radius:999px;background:var(--dsw-alias-border-l2);position:relative;transition:background .15s;cursor:pointer;border:0;padding:0}
 .mxo_track.on{background:#38bdf8}
 .mxo_track:disabled{opacity:.45;cursor:default}
 .mxo_knob{position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .15s}
 .mxo_track.on .mxo_knob{transform:translateX(14px)}
 .mxo_meta{display:flex;align-items:center;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--dsw-alias-label-secondary)}
-.mxo_pill{display:inline-flex;align-items:center;gap:5px;border-radius:6px;padding:3px 8px;background:#15223a;color:#a7c4e8}
+.mxo_pill{display:inline-flex;align-items:center;gap:5px;border-radius:6px;padding:3px 8px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary)}
 .mxo_pill.on{background:rgba(52,211,153,.14);color:#34d399}
 .mxo_footer{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
 .mxo_hint{margin:0;font-size:12px;color:var(--dsw-alias-label-secondary)}
@@ -86,6 +86,7 @@ window.__ModuleLoader__.load({
 .mxo_quota{display:flex;flex-direction:column;gap:14px}
 .mxo_quota_card{border:1px solid var(--dsw-alias-border-l1);border-radius:10px;padding:14px 16px;background:var(--dsw-alias-bg-layer-2);display:flex;flex-direction:column;gap:10px}
 .mxo_quota_head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.mxo_quota_head small,.mxo_quota_record small{display:block;margin-top:2px}
 .mxo_quota_remain{font-size:26px;font-weight:700;line-height:1.1}
 .mxo_progress{height:8px;border-radius:999px;background:var(--dsw-alias-border-l1);overflow:hidden}
 .mxo_progress > div{height:100%;border-radius:999px;background:linear-gradient(90deg,#22d3ee,#8b5cf6)}
@@ -93,28 +94,28 @@ window.__ModuleLoader__.load({
 .mxo_quota_records{display:flex;flex-direction:column;gap:8px}
 .mxo_quota_record{display:flex;justify-content:space-between;gap:10px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;padding:8px 10px;font-size:12px}
 .mxo_quota_record small{color:var(--dsw-alias-label-secondary)}
-.mxo_dash{background:linear-gradient(180deg,#0b162b,#081120);border:1px solid #1e2d4a;border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:14px;color:#e5e7eb;box-shadow:inset 0 1px 0 rgba(255,255,255,.03)}
+.mxo_dash{background:var(--dsw-alias-bg-layer-2);border:1px solid var(--dsw-alias-border-l1);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:14px;color:var(--dsw-alias-label-primary);box-shadow:inset 0 1px 0 rgba(255,255,255,.05)}
 .mxo_dash_head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
-.mxo_dash_title{font-size:16px;font-weight:650;color:#f8fafc}
-.mxo_dash_sub{font-size:12px;color:#94a3b8;margin-top:4px}
-.mxo_dash .mxo_btn{background:#111b30;border-color:#24324a;color:#dbe7ff}
+.mxo_dash_title{font-size:16px;font-weight:650;color:var(--dsw-alias-label-primary)}
+.mxo_dash_sub{font-size:12px;color:var(--dsw-alias-label-secondary);margin-top:4px}
+.mxo_dash .mxo_btn{background:var(--dsw-alias-bg-layer-1);border-color:var(--dsw-alias-border-l1);color:var(--dsw-alias-label-primary)}
 .mxo_dash_stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
-.mxo_dash_card{background:linear-gradient(145deg,#111e36,#0c172a);border:1px solid #243654;border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;min-height:112px}
-.mxo_dash_card .label{font-size:12px;color:#94a3b8}
-.mxo_dash_card .value{font-size:24px;font-weight:700;color:#f8fafc;line-height:1.1}
-.mxo_dash_card .meta{font-size:11px;color:#64748b}
+.mxo_dash_card{background:var(--dsw-alias-bg-layer-1);border:1px solid var(--dsw-alias-border-l1);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;min-height:112px}
+.mxo_dash_card .label{font-size:12px;color:var(--dsw-alias-label-secondary)}
+.mxo_dash_card .value{font-size:24px;font-weight:700;color:var(--dsw-alias-label-primary);line-height:1.1}
+.mxo_dash_card .meta{font-size:11px;color:var(--dsw-alias-label-secondary)}
 .mxo_dash_grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:12px}
-.mxo_dash_chart{background:linear-gradient(145deg,#111e36,#0c172a);border:1px solid #243654;border-radius:12px;padding:12px 14px;min-width:0}
-.mxo_dash_chart h4{margin:0 0 10px;font-size:13px;color:#e2e8f0;font-weight:600}
+.mxo_dash_chart{background:var(--dsw-alias-bg-layer-1);border:1px solid var(--dsw-alias-border-l1);border-radius:12px;padding:12px 14px;min-width:0}
+.mxo_dash_chart h4{margin:0 0 10px;font-size:13px;color:var(--dsw-alias-label-primary);font-weight:600}
 .mxo_rank{display:flex;flex-direction:column;gap:10px}
 .mxo_rank_row{display:flex;align-items:center;gap:10px;font-size:12px}
-.mxo_rank_label{width:120px;flex:0 0 120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#cbd5e1}
-.mxo_rank_bar{flex:1;height:16px;border-radius:6px;background:#1e293b;overflow:hidden;min-width:30px}
+.mxo_rank_label{width:120px;flex:0 0 120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-primary)}
+.mxo_rank_bar{flex:1;height:16px;border-radius:6px;background:var(--dsw-alias-border-l1);overflow:hidden;min-width:30px}
 .mxo_rank_fill{height:100%;border-radius:6px;background:linear-gradient(90deg,#8b5cf6,#22d3ee)}
-.mxo_rank_value{width:74px;flex:0 0 74px;text-align:right;color:#cbd5e1}
-.mxo_logs{width:100%;border-collapse:collapse;font-size:12px;color:#cbd5e1}
-.mxo_logs th{text-align:left;font-weight:500;color:#94a3b8;padding:6px 8px;border-bottom:1px solid #24324a}
-.mxo_logs td{padding:6px 8px;border-bottom:1px solid #1b2639;white-space:nowrap}
+.mxo_rank_value{width:74px;flex:0 0 74px;text-align:right;color:var(--dsw-alias-label-primary)}
+.mxo_logs{width:100%;border-collapse:collapse;font-size:12px;color:var(--dsw-alias-label-primary)}
+.mxo_logs th{text-align:left;font-weight:500;color:var(--dsw-alias-label-secondary);padding:6px 8px;border-bottom:1px solid var(--dsw-alias-border-l1)}
+.mxo_logs td{padding:6px 8px;border-bottom:1px solid var(--dsw-alias-border-l1);white-space:nowrap}
 .mxo_logs .ok{color:#34d399}
 .mxo_logs .fail{color:#f87171}
 @media (max-width: 760px){.mxo_dash_stats{grid-template-columns:repeat(2,minmax(0,1fr))}.mxo_dash_grid{grid-template-columns:1fr}}
@@ -432,7 +433,7 @@ window.__ModuleLoader__.load({
       const reload = useCallback(async () => {
         setLoading(true);
         try {
-          const payload = await apiJson("/quota?provider=scnet", { headers: { accept: "application/json" } });
+          const payload = await apiJson("/balances", { headers: { accept: "application/json" } });
           setQuota(payload);
           setError("");
         } catch (err) {
@@ -451,50 +452,78 @@ window.__ModuleLoader__.load({
     }
 
     function QuotaView({ quota, error, loading, onRefresh }) {
-      const num = (value) => Number(value || 0).toLocaleString("zh-CN");
+      const short = (value) => {
+        const number = Number(value || 0);
+        const abs = Math.abs(number);
+        if (abs >= 1000000000) return `${(number / 1000000000).toFixed(2)}B`;
+        if (abs >= 1000000) return `${(number / 1000000).toFixed(2)}M`;
+        if (abs >= 1000) return `${(number / 1000).toFixed(1)}K`;
+        return number.toLocaleString("zh-CN", { maximumFractionDigits: 2 });
+      };
       if (error) return h("div", { className: "mxo_quota" }, h("p", { className: "mxo_err" }, `读取额度失败：${error}`), h("button", { type: "button", className: "mxo_btn", onClick: onRefresh }, "重试"));
       if (!quota) return h("div", { className: "mxo_quota" }, h("p", { className: "mxo_loading" }, "加载额度中心…"));
-      if (!quota.ok) return h("div", { className: "mxo_quota" },
-        h("div", { className: "mxo_usage_top" },
-          h("div", null, h("h3", null, "额度中心"), h("p", null, "SCNet 免费额度与账号额度。")),
-          h("button", { type: "button", className: "mxo_btn", disabled: loading, onClick: onRefresh }, loading ? "刷新中…" : "刷新"),
-        ),
-        h("p", { className: "mxo_err" }, quota.error || "暂时拿不到额度信息"),
-      );
-      const remain = Number(quota.remain) || 0;
-      const total = Number(quota.total) || 0;
-      const used = Number(quota.used) || Math.max(0, total - remain);
-      const pct = total > 0 ? Math.max(0, Math.min(100, (remain / total) * 100)) : 0;
-      const records = quota.records || [];
+      const providers = quota.providers || [];
       return h("div", { className: "mxo_quota" },
         h("div", { className: "mxo_usage_top" },
           h("div", null,
             h("h3", null, "额度中心"),
-            h("p", null, "SCNet 免费额度展示，数据来自已绑定的 SCNet 控制台会话。"),
+            h("p", null, "TRAE、Loomy、MiniMax Code 与 SCNet 的账号余额/免费额度。"),
           ),
           h("button", { type: "button", className: "mxo_btn", disabled: loading, onClick: onRefresh }, loading ? "刷新中…" : "刷新"),
         ),
-        h("div", { className: "mxo_quota_card" },
-          h("div", { className: "mxo_quota_head" },
-            h("div", null, h("small", { className: "mxo_hint" }, "SCNet 免费额度"), h("div", { className: "mxo_quota_remain" }, `${num(remain)} / ${num(total)}`)),
-            h("span", { className: "mxo_pill on" }, `${pct.toFixed(1)}%`),
-          ),
-          h("div", { className: "mxo_progress" }, h("div", { style: { width: `${pct}%` } })),
-          h("div", { className: "mxo_quota_small" }, h("span", null, `已用 ${num(used)}`), h("span", null, `可用 ${num(remain)}`)),
-        ),
-        h("h4", { className: "mxo_hint" }, "按模型额度"),
-        records.length
-          ? h("div", { className: "mxo_quota_records" },
-              records.map((record) => h("div", { key: record.model, className: "mxo_quota_record" },
-                h("div", null,
-                  h("b", null, record.model),
-                  record.expireTime ? h("small", null, `到期 ${record.expireTime}`) : null,
-                ),
-                h("div", { className: "mxo_numbers" }, h("span", null, `剩余 ${num(record.remain)} / ${num(record.total)}`)),
-              )),
-            )
-          : h("p", { className: "mxo_hint" }, "该账号暂无按模型额度记录。"),
-        h("p", { className: "mxo_hint" }, "TRAE、Loomy、MiniMax Code 的余额由各自平台账号决定，MuxOne 不采集。"),
+        providers.map((provider) => {
+          const accounts = provider.accounts || [];
+          const records = provider.records || [];
+          const ok = provider.ok !== false;
+          const remain = Number(provider.remain) || 0;
+          const total = Number(provider.total) || 0;
+          const used = Number(provider.used) || Math.max(0, total - remain);
+          const pct = total > 0 ? Math.max(0, Math.min(100, (remain / total) * 100)) : 0;
+          const suffix = provider.unit === "Token" ? " Token" : " 积分";
+          return h("div", { key: provider.id, className: "mxo_quota_card" },
+            h("div", { className: "mxo_quota_head" },
+              h("div", null,
+                h("b", { className: "mxo_name" }, provider.name),
+                h("small", { className: "mxo_hint" }, ok ? (accounts.length ? `${accounts.length} 个账号` : (provider.id === "scnet" ? "SCNet 免费额度" : "暂无账号")) : (provider.error || "读取失败")),
+              ),
+              ok
+                ? h("div", { style: { textAlign: "right" } },
+                    h("div", { className: "mxo_quota_remain" }, `${short(remain)}${suffix}`),
+                    total > 0 ? h("small", { className: "mxo_hint" }, `总计 ${short(total)}${suffix}`) : null,
+                  )
+                : null,
+            ),
+            ok && total > 0 ? h("div", { className: "mxo_progress" }, h("div", { style: { width: `${pct}%` } })) : null,
+            ok && total > 0 ? h("div", { className: "mxo_quota_small" }, h("span", null, `已用 ${short(used)}${suffix}`), h("span", null, `可用 ${short(remain)}${suffix}`)) : null,
+            accounts.length
+              ? h("div", { className: "mxo_quota_records" },
+                  accounts.map((account) => h("div", { key: account.id, className: "mxo_quota_record" },
+                    h("div", null,
+                      h("b", null, account.name),
+                      account.ok
+                        ? h("small", null, `剩余 ${short(account.remain)}${account.unit === "积分" ? " 积分" : " Token"}`)
+                        : h("small", { className: "mxo_err" }, account.error || "读取失败"),
+                    ),
+                    account.ok && Number(account.total) > 0
+                      ? h("div", { className: "mxo_numbers" }, h("span", null, `${short(account.remain)} / ${short(account.total)}`))
+                      : null,
+                  )),
+                )
+              : null,
+            records.length
+              ? h("div", { className: "mxo_quota_records", style: { marginTop: "4px" } },
+                  records.map((record, index) => h("div", { key: `${record.model}-${index}`, className: "mxo_quota_record" },
+                    h("div", null,
+                      h("b", null, record.model),
+                      record.expireTime ? h("small", null, `到期 ${record.expireTime}`) : null,
+                    ),
+                    h("div", { className: "mxo_numbers" }, h("span", null, `剩余 ${short(record.remain)} / ${short(record.total)}`)),
+                  )),
+                )
+              : null,
+          );
+        }),
+        h("p", { className: "mxo_hint" }, "余额来自各平台账号，可能有延迟；Token 单位为 SCNet 免费额度。"),
       );
     }
 
@@ -538,8 +567,8 @@ window.__ModuleLoader__.load({
         const grid = [0, 0.25, 0.5, 0.75, 1].map((frac) => {
           const yy = height - bottom - frac * (height - top - bottom);
           return h("g", { key: frac },
-            h("line", { x1: left, x2: width - right, y1: yy, y2: yy, stroke: "#24324a", strokeDasharray: "3 4", strokeWidth: 1 }),
-            h("text", { x: left - 6, y: yy + 3, fill: "#64748b", fontSize: 10, textAnchor: "end" }, Math.round(max * frac).toLocaleString("zh-CN")),
+            h("line", { x1: left, x2: width - right, y1: yy, y2: yy, stroke: "rgba(148,163,184,.3)", strokeDasharray: "3 4", strokeWidth: 1 }),
+            h("text", { x: left - 6, y: yy + 3, fill: "#94a3b8", fontSize: 10, textAnchor: "end" }, Math.round(max * frac).toLocaleString("zh-CN")),
           );
         });
         return h("svg", { viewBox: `0 0 ${width} ${height}`, style: { width: "100%", height: "auto", display: "block" } },
@@ -562,7 +591,7 @@ window.__ModuleLoader__.load({
           }),
           points.map(([px, py], index) => h("g", { key: days[index].date },
             h("circle", { cx: px, cy: py, r: 3, fill: "#0b1220", stroke: "#22d3ee", strokeWidth: 2 }),
-            h("text", { x: px, y: height - 8, fill: "#64748b", fontSize: 10, textAnchor: "middle" }, String(days[index].date).slice(5)),
+            h("text", { x: px, y: height - 8, fill: "#94a3b8", fontSize: 10, textAnchor: "middle" }, String(days[index].date).slice(5)),
           )),
         );
       };

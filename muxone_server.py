@@ -21,8 +21,9 @@ from pathlib import Path
 import muxone_providers as mp
 import muxone_updater as updater
 import muxone_usage as usage_stats
+import muxone_balances as balances
 
-VERSION = "1.3.1"
+VERSION = "1.4.0"
 ROOT = Path(__file__).resolve().parent
 ACCOUNTS_DIR = ROOT / "accounts"
 SCNET_PATH = ACCOUNTS_DIR / "scnet-keys.json"
@@ -473,6 +474,25 @@ class Handler(BaseHTTPRequestHandler):
             if provider != "scnet":
                 return self.send_json(400, {"ok": False, "error": "该渠道暂不提供额度接口"})
             return self.send_json(200, scnet_quota())
+        if path == "/api/balances":
+            providers = []
+            scnet_data = scnet_quota()
+            if scnet_data.get("ok"):
+                providers.append({
+                    "id": "scnet",
+                    "name": "SCNet",
+                    "ok": True,
+                    "remain": scnet_data.get("remain", 0),
+                    "total": scnet_data.get("total", 0),
+                    "used": scnet_data.get("used", 0),
+                    "unit": "Token",
+                    "accounts": [],
+                    "records": scnet_data.get("records", []),
+                })
+            else:
+                providers.append({"id": "scnet", "name": "SCNet", "ok": False, "error": scnet_data.get("error", "额度读取失败"), "accounts": []})
+            providers.extend(balances.all_balances())
+            return self.send_json(200, {"ok": True, "providers": providers, "updatedAt": int(time.time() * 1000)})
         if path == "/api/state":
             return self.send_json(200, {"ok": True, "version": VERSION, "endpoint": "http://127.0.0.1:%s/v1" % server_port[0],
                                         "channels": channel_list(), "models": all_models()})

@@ -1,6 +1,6 @@
 # dsh-muxone
 
-DeepSeek Harness 插件：在设置页注册「MuxOne 模型管理」入口，按渠道卡片展示 MuxOne 统一网关的四个独立渠道。
+DeepSeek Harness 插件：在设置页注册「MuxOne Model Hub」入口，按渠道卡片展示 MuxOne 统一网关的四个独立渠道。
 
 - TRAE (MuxOne)
 - Loomy (MuxOne)

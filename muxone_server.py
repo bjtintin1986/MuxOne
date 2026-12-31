@@ -23,7 +23,7 @@ import muxone_updater as updater
 import muxone_usage as usage_stats
 import muxone_balances as balances
 
-VERSION = "1.4.1"
+VERSION = "1.4.2"
 ROOT = Path(__file__).resolve().parent
 ACCOUNTS_DIR = ROOT / "accounts"
 SCNET_PATH = ACCOUNTS_DIR / "scnet-keys.json"
@@ -586,6 +586,14 @@ class Handler(BaseHTTPRequestHandler):
                 key["enabled"] = not bool(key.get("enabled", True))
                 save_scnet(cfg)
                 return self.send_json(200, {"ok": True, "channels": channel_list()})
+            if action == "move":
+                keys = cfg.get("keys") or []
+                index = next((i for i, k in enumerate(keys) if k.get("id") == body.get("id")), -1)
+                target = index - 1 if body.get("direction") == "up" else index + 1
+                if index >= 0 and 0 <= target < len(keys):
+                    keys[index], keys[target] = keys[target], keys[index]
+                    save_scnet(cfg)
+                return self.send_json(200, {"ok": True, "channels": channel_list()})
             return self.send_json(400, {"ok": False, "error": "未知操作"})
         if provider not in mp.PROVIDER_META:
             return self.send_json(400, {"ok": False, "error": "未知渠道"})
@@ -596,6 +604,14 @@ class Handler(BaseHTTPRequestHandler):
                 mp.remove_account(provider, str(body.get("id") or ""))
             elif action == "toggle":
                 mp.toggle_account(provider, str(body.get("id") or ""))
+            elif action == "move":
+                data = mp.load_channels()
+                accounts = data[provider].get("accounts") or []
+                index = next((i for i, account in enumerate(accounts) if account.get("id") == body.get("id")), -1)
+                target = index - 1 if body.get("direction") == "up" else index + 1
+                if index >= 0 and 0 <= target < len(accounts):
+                    accounts[index], accounts[target] = accounts[target], accounts[index]
+                    mp.save_channels(data)
             else:
                 return self.send_json(400, {"ok": False, "error": "未知操作"})
         except Exception as exc:

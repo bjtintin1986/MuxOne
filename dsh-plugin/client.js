@@ -119,6 +119,50 @@ window.__ModuleLoader__.load({
 .mxo_logs .ok{color:#34d399}
 .mxo_logs .fail{color:#f87171}
 @media (max-width: 760px){.mxo_dash_stats{grid-template-columns:repeat(2,minmax(0,1fr))}.mxo_dash_grid{grid-template-columns:1fr}}
+.mxo_ch_count{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13px;color:var(--dsw-alias-label-secondary);margin:0 2px 2px}
+.mxo_ch_list{display:flex;flex-direction:column;gap:14px}
+.mxo_ch_card{position:relative;border:1px solid var(--dsw-alias-border-l1);border-left:3px solid #94a3b8;border-radius:10px;background:var(--dsw-alias-bg-layer-1);padding:16px 18px 12px;display:flex;flex-direction:column;gap:12px;box-shadow:0 1px 2px rgba(15,23,42,.04)}
+.mxo_ch_card:hover{border-color:var(--dsw-alias-border-l2)}
+.mxo_ch_top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.mxo_ch_ident{display:flex;align-items:center;gap:10px;min-width:0}
+.mxo_ch_logo{width:40px;height:40px;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#fff;font-size:14px;font-weight:750;letter-spacing:.5px;flex:0 0 40px;box-shadow:0 6px 16px rgba(15,23,42,.14)}
+.mxo_ch_name{font-size:15px;font-weight:700;line-height:1.2;color:var(--dsw-alias-label-primary)}
+.mxo_ch_vendor{font-size:12px;color:var(--dsw-alias-label-secondary);margin-top:3px}
+.mxo_ch_right{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end;font-size:12px;color:var(--dsw-alias-label-secondary)}
+.mxo_ch_conn{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.mxo_ch_conn.on{color:var(--dsw-alias-label-primary)}
+.mxo_ch_conn .mxo_dot{width:8px;height:8px}
+.mxo_ch_toggle_label{white-space:nowrap;color:var(--dsw-alias-label-secondary)}
+.mxo_ch_link{appearance:none;border:0;background:transparent;color:var(--dsw-alias-label-secondary);font-size:12px;cursor:pointer;padding:0;font-family:inherit}
+.mxo_ch_link:hover{color:var(--dsw-alias-label-primary)}
+.mxo_ch_body{margin-left:50px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.mxo_ch_tagline{font-size:12px;color:var(--dsw-alias-label-secondary);line-height:1.5}
+.mxo_ch_stats{display:flex;align-items:center;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--dsw-alias-label-secondary)}
+.mxo_ch_stats strong{font-weight:600;color:var(--dsw-alias-label-primary)}
+.mxo_ch_balance_btn{appearance:none;border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);border-radius:6px;padding:4px 10px;font-size:12px;line-height:1.4;cursor:pointer;font-family:inherit}
+.mxo_ch_balance_btn:hover{border-color:#93c5fd}
+.mxo_ch_foot{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:11px}
+.mxo_ch_id{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--dsw-alias-label-secondary);opacity:.8}
+.mxo_ch_toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-top:2px}
+.mxo_ch_tbtn{appearance:none;border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);border-radius:6px;padding:5px 12px;font-size:12px;line-height:1.4;cursor:pointer;font-family:inherit}
+.mxo_ch_tbtn:hover:not(:disabled){border-color:#93c5fd}
+.mxo_ch_tbtn:disabled{opacity:.45;cursor:default}
+.mxo_ch_dd{font-size:12px;color:var(--dsw-alias-label-secondary);padding:5px 4px;white-space:nowrap}
+.mxo_ch_accounts{display:flex;flex-direction:column;gap:8px}
+.mxo_ch_account{border:1px solid var(--dsw-alias-border-l1);border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;background:var(--dsw-alias-bg-layer-1)}
+.mxo_ch_acc_row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.mxo_ch_acc_main{display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-width:0}
+.mxo_ch_acc_name{font-size:13px;font-weight:600;color:var(--dsw-alias-label-primary)}
+.mxo_ch_acc_status{font-size:12px;color:var(--dsw-alias-label-secondary)}
+.mxo_ch_rem{display:inline-flex;align-items:center;border-radius:999px;padding:2px 9px;background:rgba(34,197,94,.12);color:#16a34a;font-size:11px;white-space:nowrap}
+.mxo_ch_acc_actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.mxo_ch_abtn{appearance:none;border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);border-radius:6px;padding:4px 10px;font-size:12px;line-height:1.4;cursor:pointer;white-space:nowrap;font-family:inherit}
+.mxo_ch_abtn:hover:not(:disabled){border-color:#93c5fd}
+.mxo_ch_abtn:disabled{opacity:.4;cursor:default}
+.mxo_ch_abtn.danger{color:#ef4444}
+.mxo_ch_addbox{padding:12px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-alias-bg-layer-2);display:flex;flex-direction:column;gap:10px}
+.mxo_ch_msg{font-size:12px;color:var(--dsw-alias-label-secondary)}
+.mxo_ch_muted{font-size:12px;color:var(--dsw-alias-label-secondary)}
 `;
 
     function useChannels() {
@@ -147,13 +191,14 @@ window.__ModuleLoader__.load({
       return payload;
     }
 
-    function AccountsPanel({ channel, onChanged }) {
+    function ChannelManage({ channel, balance, onChanged, onRefreshBalances }) {
       const [accounts, setAccounts] = useState(null);
       const [token, setToken] = useState("");
       const [name, setName] = useState("");
       const [busy, setBusy] = useState("");
       const [msg, setMsg] = useState("");
       const [login, setLogin] = useState(null);
+      const [showAdd, setShowAdd] = useState(false);
 
       const loadAccounts = useCallback(async () => {
         try {
@@ -207,6 +252,7 @@ window.__ModuleLoader__.load({
           setName("");
           await loadAccounts();
           await onChanged();
+          setShowAdd(false);
           setMsg("已添加账号");
         } catch (err) {
           setMsg(`添加失败：${err.message}`);
@@ -250,6 +296,38 @@ window.__ModuleLoader__.load({
         }
       };
 
+      const moveAccount = async (id, direction) => {
+        setBusy("move:" + id);
+        try {
+          await apiJson("/accounts", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ provider: channel.id, action: "move", id, direction }),
+          });
+          await loadAccounts();
+          await onChanged();
+        } catch (err) {
+          setMsg(`移动失败：${err.message}`);
+        } finally {
+          setBusy("");
+        }
+      };
+
+      const testAccount = async () => {
+        setBusy("test");
+        setMsg("");
+        try {
+          const payload = await apiJson("/balances", { headers: { accept: "application/json" } });
+          const provider = (payload.providers || []).find((item) => item.id === channel.id);
+          setMsg(provider && provider.ok !== false ? "账号测试完成：余额接口正常" : "账号测试失败：余额接口异常");
+          if (onRefreshBalances) await onRefreshBalances();
+        } catch (err) {
+          setMsg(`账号测试失败：${err.message}`);
+        } finally {
+          setBusy("");
+        }
+      };
+
       const startLogin = async () => {
         setBusy("login");
         setMsg("");
@@ -286,45 +364,88 @@ window.__ModuleLoader__.load({
         }
       };
 
-      const list = accounts === null ? h("p", { className: "mxo_loading" }, "读取账号中…") : accounts.length === 0 ? h("p", { className: "mxo_hint" }, "还没有账号。") : h("div", { className: "mxo_accounts" },
-        accounts.map((a) => h("div", { className: "mxo_account", key: a.id },
-          h("div", null,
-            h("strong", null, a.name || a.id),
-            h("small", null, a.apiKey || a.tokenPreview || a.id),
-          ),
-          h("div", { style: { display: "flex", gap: "6px" } },
-            h("button", { type: "button", className: "mxo_btn", disabled: !!busy, onClick: () => toggleAccount(a.id) }, a.enabled === false ? "启用" : "停用"),
-            h("button", { type: "button", className: "mxo_btn danger", disabled: !!busy, onClick: () => removeAccount(a.id) }, "删除"),
-          ),
-        )),
-      );
+      const balanceByAccount = new Map((balance?.accounts || []).map((item) => [item.id, item]));
+      const short = (value) => {
+        const number = Number(value || 0);
+        if (number >= 1e9) return `${(number / 1e9).toFixed(2)}B`;
+        if (number >= 1e6) return `${(number / 1e6).toFixed(2)}M`;
+        if (number >= 1e3) return `${(number / 1e3).toFixed(1)}K`;
+        return number.toLocaleString("zh-CN", { maximumFractionDigits: 2 });
+      };
+      const full = (value) => Number(value || 0).toLocaleString("zh-CN", { maximumFractionDigits: 2 });
+      const unitLabel = (unit) => (unit === "Token" ? "Token" : "积分");
+      const accountList = accounts === null
+        ? h("p", { className: "mxo_ch_muted" }, "读取账号中…")
+        : accounts.length === 0
+          ? h("p", { className: "mxo_ch_muted" }, "还没有账号。")
+          : h("div", { className: "mxo_ch_accounts" },
+              accounts.map((account, index) => {
+                const paused = account.enabled === false;
+                const usedAt = Number(account.lastUsedAt || 0);
+                const days = usedAt > 0 ? Math.max(0, Math.floor((Date.now() - usedAt) / 86400000)) : null;
+                const last = days === null ? "从未使用" : days === 0 ? "刚刚" : `${days} 天前`;
+                const perAccount = balanceByAccount.get(account.id);
+                const hasRemain = perAccount ? perAccount.ok !== false : balance && balance.ok !== false;
+                const remain = perAccount && perAccount.ok !== false ? Number(perAccount.remain || 0) : Number(balance?.remain || 0);
+                const unit = perAccount?.unit || balance?.unit || "";
+                return h("div", { className: "mxo_ch_account", key: account.id },
+                  h("div", { className: "mxo_ch_acc_row" },
+                    h("div", { className: "mxo_ch_acc_main" },
+                      h("span", { className: "mxo_ch_acc_name" }, account.name || account.id),
+                      h("span", { className: "mxo_ch_acc_status" }, `${paused ? "已停用" : "已启用"} · ${last}`),
+                      hasRemain ? h("span", { className: "mxo_ch_rem" }, `剩余${unitLabel(unit)} ${short(remain)}`) : null,
+                    ),
+                    h("div", { className: "mxo_ch_acc_actions" },
+                      h("button", { type: "button", className: "mxo_ch_abtn", disabled: !!busy || index === 0, onClick: () => moveAccount(account.id, "up") }, "上移"),
+                      h("button", { type: "button", className: "mxo_ch_abtn", disabled: !!busy || index === accounts.length - 1, onClick: () => moveAccount(account.id, "down") }, "下移"),
+                      h("button", { type: "button", className: "mxo_ch_abtn", disabled: !!busy, onClick: testAccount }, "测试"),
+                      h("button", { type: "button", className: "mxo_ch_abtn", disabled: true, title: "当前渠道暂不支持续期" }, "续期"),
+                      h("button", { type: "button", className: "mxo_ch_abtn", disabled: !!busy, onClick: () => toggleAccount(account.id) }, paused ? "启用" : "停用"),
+                      h("button", { type: "button", className: "mxo_ch_abtn danger", disabled: !!busy, onClick: () => removeAccount(account.id) }, "移除"),
+                    ),
+                  ),
+                );
+              }),
+            );
 
-      return h("div", { className: "mxo_manage" },
-        list,
-        channel.id === "minimax" ? h(React.Fragment, null,
-          h("div", { className: "mxo_form" },
-            h("button", { type: "button", className: "mxo_btn primary", disabled: busy === "login", onClick: startLogin }, busy === "login" ? "生成中…" : "打开浏览器登录"),
-            login ? h("button", { type: "button", className: "mxo_btn", onClick: refreshLogin }, "检查登录状态") : null,
-          ),
-          login ? h("div", { className: "mxo_login" },
-            h("div", null, "验证码：", h("strong", null, login.userCode)),
-            h("div", null, "打开链接登录：", h("a", { href: login.verificationUri, target: "_blank", rel: "noreferrer" }, login.verificationUri)),
-            h("div", { className: "mxo_hint" }, "授权完成后点击「检查登录状态」。"),
-          ) : null,
+      const addBox = showAdd ? h("div", { className: "mxo_ch_addbox" },
+        channel.id === "minimax" ? h("div", { className: "mxo_ch_toolbar" },
+          h("button", { type: "button", className: "mxo_ch_tbtn", disabled: busy === "login", onClick: startLogin }, busy === "login" ? "生成中…" : "打开浏览器登录"),
+          login ? h("button", { type: "button", className: "mxo_ch_tbtn", onClick: refreshLogin }, "检查登录状态") : null,
         ) : null,
-        channel.id === "scnet" ? h(React.Fragment, null,
-          h("div", { className: "mxo_form" },
-            h("button", { type: "button", className: "mxo_btn primary", disabled: busy === "login", onClick: startLogin }, busy === "login" ? "打开中…" : "打开浏览器登录"),
-          ),
-          login ? h("div", { className: "mxo_login" }, "浏览器已打开，请在窗口里完成 SCNet 登录；登录成功后会自动添加账号。") : null,
-          h("p", { className: "mxo_hint" }, "如果浏览器登录不可用，也可以直接粘贴 SCNet API Key。"),
+        channel.id === "scnet" ? h("div", { className: "mxo_ch_toolbar" },
+          h("button", { type: "button", className: "mxo_ch_tbtn", disabled: busy === "login", onClick: startLogin }, busy === "login" ? "打开中…" : "打开浏览器登录"),
         ) : null,
-        h("div", { className: "mxo_form" },
+        login ? h("div", { className: "mxo_login" },
+          h("div", null, "验证码：", h("strong", null, login.userCode)),
+          h("div", null, "打开链接登录：", h("a", { href: login.verificationUri, target: "_blank", rel: "noreferrer" }, login.verificationUri)),
+          h("div", { className: "mxo_hint" }, "授权完成后点击「检查登录状态」。"),
+        ) : null,
+        h("div", { className: "mxo_ch_toolbar" },
           h("input", { className: "mxo_input", placeholder: channel.id === "scnet" ? "粘贴 SCNet API Key" : "粘贴 access token", value: token, onChange: (e) => setToken(e.target.value), autoComplete: "off" }),
           h("input", { className: "mxo_input", placeholder: "账号名称（可选）", value: name, onChange: (e) => setName(e.target.value) }),
-          h("button", { type: "button", className: "mxo_btn primary", disabled: busy === "add", onClick: addAccount }, busy === "add" ? "保存中…" : "保存账号"),
+          h("button", { type: "button", className: "mxo_ch_tbtn", disabled: busy === "add", onClick: addAccount }, busy === "add" ? "保存中…" : "保存账号"),
         ),
-        msg ? h("p", { className: "mxo_msg" }, msg) : null,
+      ) : null;
+
+      return h("div", { className: "mxo_ch_manage", style: { marginLeft: "50px" } },
+        h("div", { className: "mxo_ch_toolbar" },
+          h("button", { type: "button", className: "mxo_ch_tbtn", onClick: () => setShowAdd((value) => !value) }, showAdd ? "收起添加" : "添加账号"),
+          h("button", { type: "button", className: "mxo_ch_tbtn", disabled: true, title: "当前渠道暂不支持续期" }, "续期"),
+          h("button", { type: "button", className: "mxo_ch_tbtn", disabled: busy === "refresh", onClick: async () => {
+            setBusy("refresh");
+            setMsg("");
+            try { if (onRefreshBalances) await onRefreshBalances(); setMsg("余额已刷新"); }
+            catch (err) { setMsg(`刷新余额失败：${err.message}`); }
+            finally { setBusy(""); }
+          } }, busy === "refresh" ? "刷新中…" : "刷新余额"),
+          h("button", { type: "button", className: "mxo_ch_tbtn", disabled: true, title: "当前渠道暂不支持一键领取" }, "一键领取"),
+          h("span", { className: "mxo_ch_dd" }, `▾ 账号 (${accounts ? accounts.length : 0})`),
+          h("span", { className: "mxo_ch_dd" }, "▸ 模型"),
+        ),
+        addBox,
+        msg ? h("p", { className: "mxo_ch_msg" }, msg) : null,
+        accountList,
       );
     }
 
@@ -355,28 +476,42 @@ window.__ModuleLoader__.load({
       return h("span", { className: "mxo_hint" }, `免费额度：${fmt(quota.remain)} / ${fmt(quota.total)}`);
     }
 
-    function ChannelCard({ channel, onToggle, onChanged }) {
+    function ChannelCard({ channel, balance, onToggle, onChanged, onRefreshBalances, onHide }) {
       const [expanded, setExpanded] = useState(false);
+      const [fullBalance, setFullBalance] = useState(false);
       const enabled = channel.enabled !== false;
       const isScnet = channel.id === "scnet";
       const models = channel.models ?? 0;
       const total = channel.modelsTotal ?? models;
       const accounts = channel.accounts ?? 0;
       const connectedAccounts = channel.connectedAccounts ?? 0;
+      const remain = Number(balance?.remain || 0);
+      const unit = balance?.unit || "";
+      const unitLabel = unit === "Token" ? "额度" : "积分";
+      const hasBalance = balance && balance.ok !== false;
+      const short = (value) => {
+        const number = Number(value || 0);
+        if (number >= 1e9) return `${(number / 1e9).toFixed(2)}B`;
+        if (number >= 1e6) return `${(number / 1e6).toFixed(2)}M`;
+        if (number >= 1e3) return `${(number / 1e3).toFixed(1)}K`;
+        return number.toLocaleString("zh-CN", { maximumFractionDigits: 2 });
+      };
       return h(
         "div",
-        { className: "mxo_card", style: { borderLeft: `3px solid ${channel.color || "#64748b"}` } },
-        h("div", { className: "mxo_row" },
-          h("div", { className: "mxo_id" },
-            h("div", { className: "mxo_icon", style: { background: channel.color || "#64748b" } }, channel.icon || "MX"),
+        { className: "mxo_ch_card", style: { borderLeftColor: channel.color || "#64748b" } },
+        h("div", { className: "mxo_ch_top" },
+          h("div", { className: "mxo_ch_ident" },
+            h("div", { className: "mxo_ch_logo", style: { background: channel.color || "#64748b" } }, channel.icon || "MX"),
             h("div", null,
-              h("div", { className: "mxo_name" }, channel.name || channel.id),
-              h("div", { className: "mxo_vendor" }, channel.vendor || channel.id),
+              h("div", { className: "mxo_ch_name" }, channel.name || channel.id),
+              h("div", { className: "mxo_ch_vendor" }, channel.vendor || channel.id),
             ),
           ),
-          h("div", { className: "mxo_state" },
-            h("span", { className: `mxo_dot${channel.connected ? " on" : ""}` }),
-            channel.connected ? "已连接" : "未连接",
+          h("div", { className: "mxo_ch_right" },
+            h("span", { className: `mxo_ch_conn${channel.connected ? " on" : ""}` },
+              h("span", { className: `mxo_dot${channel.connected ? " on" : ""}` }),
+              channel.connected ? "已连接" : "未连接",
+            ),
             !isScnet ? h("button", {
               type: "button",
               className: `mxo_track${enabled ? " on" : ""}`,
@@ -384,20 +519,24 @@ window.__ModuleLoader__.load({
               title: enabled ? "点击停用该渠道" : "点击启用该渠道",
               onClick: () => onToggle(channel),
             }, h("span", { className: "mxo_knob" })) : null,
+            h("span", { className: "mxo_ch_toggle_label" }, "启用该渠道"),
+            h("button", { type: "button", className: "mxo_ch_link", onClick: () => onHide && onHide(channel.id) }, "隐藏"),
           ),
         ),
-        h("div", { className: "mxo_meta" },
-          h("span", null, `账号 ${connectedAccounts}/${accounts}`),
-          h("span", null, `模型 ${models}/${total}`),
-          channel.id === "scnet" && channel.connected ? h(ScnetQuota) : null,
-          h("span", { className: `mxo_pill${channel.connected ? " on" : ""}` }, channel.rotation || "priority"),
-          h("span", null, channel.tagline || ""),
+        h("div", { className: "mxo_ch_body" },
+          channel.tagline ? h("div", { className: "mxo_ch_tagline" }, channel.tagline) : null,
+          h("div", { className: "mxo_ch_stats" },
+            h("span", null, "账号 ", h("strong", null, `${connectedAccounts}/${accounts}`)),
+            h("span", null, "模型 ", h("strong", null, `${models}/${total}`)),
+            hasBalance ? h("span", null, `剩余${unitLabel} `, h("strong", null, fullBalance ? remain.toLocaleString("zh-CN", { maximumFractionDigits: 2 }) : short(remain))) : null,
+            h("button", { type: "button", className: "mxo_ch_balance_btn", onClick: () => setFullBalance((value) => !value) }, fullBalance ? "收起余额" : "显示完整余额"),
+          ),
+          h("div", { className: "mxo_ch_foot" },
+            h("span", { className: "mxo_ch_id" }, channel.id),
+            h("button", { type: "button", className: "mxo_ch_link", onClick: () => setExpanded((value) => !value) }, expanded ? "收起" : "管理"),
+          ),
         ),
-        h("div", { className: "mxo_footer" },
-          h("p", { className: "mxo_hint" }, channel.loginHint || ""),
-          h("button", { type: "button", className: "mxo_btn", onClick: () => setExpanded((v) => !v) }, expanded ? "收起" : "管理"),
-        ),
-        expanded ? h(AccountsPanel, { channel, onChanged }) : null,
+        expanded ? h(ChannelManage, { channel, balance, onChanged, onRefreshBalances }) : null,
       );
     }
 
@@ -653,8 +792,16 @@ window.__ModuleLoader__.load({
       const [updateMsg, setUpdateMsg] = useState("");
       const [applying, setApplying] = useState(false);
       const [tab, setTab] = useState("channels");
+      const [hidden, setHidden] = useState(() => {
+        try {
+          const raw = window.localStorage.getItem("muxone-hidden-channels");
+          return raw ? JSON.parse(raw) : [];
+        } catch {
+          return [];
+        }
+      });
       const usageState = useUsage(tab === "dashboard");
-      const quotaState = useQuota(tab === "quota");
+      const quotaState = useQuota(tab === "quota" || tab === "channels");
 
       const checkUpdate = useCallback(async () => {
         setUpdateBusy(true);
@@ -705,6 +852,18 @@ window.__ModuleLoader__.load({
       };
 
       const channels = (data || FALLBACK).map((item) => ({ ...item, busy: saving === item.id }));
+      const balances = quotaState.quota?.providers || [];
+      const balanceFor = (id) => balances.find((item) => item.id === id);
+      const visibleChannels = channels.filter((channel) => !hidden.includes(channel.id));
+      const toggleHidden = (id) => {
+        setHidden((prev) => {
+          const next = prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id];
+          try {
+            window.localStorage.setItem("muxone-hidden-channels", JSON.stringify(next));
+          } catch {}
+          return next;
+        });
+      };
 
       return h("div", { className: "mxo_panel", "aria-label": "MuxOne Model Hub" },
         h("div", { className: "mxo_head" },
@@ -714,7 +873,7 @@ window.__ModuleLoader__.load({
           ),
           h("div", { className: "mxo_actions" },
             h("button", { type: "button", className: "mxo_btn", disabled: updateBusy, onClick: () => { void checkUpdate(); } }, updateBusy ? "检查中…" : "检查更新"),
-            h("button", { type: "button", className: "mxo_btn", onClick: () => { void load(); window.dispatchEvent(new Event("muxone-quota")); } }, "刷新"),
+            h("button", { type: "button", className: "mxo_btn", onClick: () => { void load(); void quotaState.reload(); window.dispatchEvent(new Event("muxone-quota")); } }, "刷新"),
           ),
         ),
         updateMsg
@@ -742,8 +901,20 @@ window.__ModuleLoader__.load({
           ? h("div", { className: "mxo_tab_body" },
               error ? h("p", { className: "mxo_err" }, `读取 MuxOne 状态失败：${error}`) : null,
               !data && !error ? h("p", { className: "mxo_loading" }, "加载中…") : null,
-              h("div", { className: "mxo_cards" },
-                channels.map((channel) => h(ChannelCard, { key: channel.id, channel, onToggle: toggle, onChanged: load })),
+              h("div", { className: "mxo_ch_count" },
+                h("span", null, `${visibleChannels.length} / ${channels.length} 个渠道`),
+                hidden.length ? h("button", { type: "button", className: "mxo_ch_link", onClick: () => { setHidden([]); try { window.localStorage.removeItem("muxone-hidden-channels"); } catch {} } }, `显示已隐藏渠道 (${hidden.length})`) : null,
+              ),
+              h("div", { className: "mxo_ch_list" },
+                visibleChannels.map((channel) => h(ChannelCard, {
+                  key: channel.id,
+                  channel,
+                  balance: balanceFor(channel.id),
+                  onToggle: toggle,
+                  onChanged: load,
+                  onRefreshBalances: quotaState.reload,
+                  onHide: toggleHidden,
+                })),
               ),
             )
           : tab === "dashboard"

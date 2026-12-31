@@ -76,6 +76,45 @@ window.__ModuleLoader__.load({
 .mxo_usage_row{display:flex;justify-content:space-between;align-items:center;gap:10px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;padding:8px 10px;font-size:12px}
 .mxo_usage_row small{color:var(--dsw-alias-label-secondary)}
 .mxo_usage_row .mxo_numbers{display:flex;gap:14px;flex-wrap:wrap;justify-content:flex-end}
+.mxo_chart{display:flex;align-items:stretch;gap:4px;height:120px;padding:6px 0 0;border-bottom:1px solid var(--dsw-alias-border-l1)}
+.mxo_bar_wrap{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px;min-width:0}
+.mxo_bar{width:100%;background:#2563eb;border-radius:4px 4px 0 0;min-height:3px}
+.mxo_bar_wrap small{font-size:10px;color:var(--dsw-alias-label-secondary);white-space:nowrap;transform:scale(.9)}
+.mxo_quota{display:flex;flex-direction:column;gap:14px}
+.mxo_quota_card{border:1px solid var(--dsw-alias-border-l1);border-radius:10px;padding:14px 16px;background:var(--dsw-alias-bg-layer-2);display:flex;flex-direction:column;gap:10px}
+.mxo_quota_head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.mxo_quota_remain{font-size:26px;font-weight:700;line-height:1.1}
+.mxo_progress{height:8px;border-radius:999px;background:var(--dsw-alias-border-l1);overflow:hidden}
+.mxo_progress > div{height:100%;border-radius:999px;background:#16a34a}
+.mxo_quota_small{display:flex;justify-content:space-between;gap:10px;font-size:12px;color:var(--dsw-alias-label-secondary);flex-wrap:wrap}
+.mxo_quota_records{display:flex;flex-direction:column;gap:8px}
+.mxo_quota_record{display:flex;justify-content:space-between;gap:10px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;padding:8px 10px;font-size:12px}
+.mxo_quota_record small{color:var(--dsw-alias-label-secondary)}
+.mxo_dash{background:#0b1220;border:1px solid #1f2937;border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:14px;color:#e5e7eb}
+.mxo_dash_head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.mxo_dash_title{font-size:16px;font-weight:650;color:#f8fafc}
+.mxo_dash_sub{font-size:12px;color:#94a3b8;margin-top:4px}
+.mxo_dash .mxo_btn{background:#151f31;border-color:#24324a;color:#e2e8f0}
+.mxo_dash_stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.mxo_dash_card{background:#151f31;border:1px solid #24324a;border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;min-height:112px}
+.mxo_dash_card .label{font-size:12px;color:#94a3b8}
+.mxo_dash_card .value{font-size:24px;font-weight:700;color:#f8fafc;line-height:1.1}
+.mxo_dash_card .meta{font-size:11px;color:#64748b}
+.mxo_dash_grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:12px}
+.mxo_dash_chart{background:#151f31;border:1px solid #24324a;border-radius:12px;padding:12px 14px;min-width:0}
+.mxo_dash_chart h4{margin:0 0 10px;font-size:13px;color:#e2e8f0;font-weight:600}
+.mxo_rank{display:flex;flex-direction:column;gap:10px}
+.mxo_rank_row{display:flex;align-items:center;gap:10px;font-size:12px}
+.mxo_rank_label{width:120px;flex:0 0 120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#cbd5e1}
+.mxo_rank_bar{flex:1;height:16px;border-radius:6px;background:#1e293b;overflow:hidden;min-width:30px}
+.mxo_rank_fill{height:100%;border-radius:6px;background:linear-gradient(90deg,#8b5cf6,#22d3ee)}
+.mxo_rank_value{width:74px;flex:0 0 74px;text-align:right;color:#cbd5e1}
+.mxo_logs{width:100%;border-collapse:collapse;font-size:12px;color:#cbd5e1}
+.mxo_logs th{text-align:left;font-weight:500;color:#94a3b8;padding:6px 8px;border-bottom:1px solid #24324a}
+.mxo_logs td{padding:6px 8px;border-bottom:1px solid #1b2639;white-space:nowrap}
+.mxo_logs .ok{color:#34d399}
+.mxo_logs .fail{color:#f87171}
+@media (max-width: 760px){.mxo_dash_stats{grid-template-columns:repeat(2,minmax(0,1fr))}.mxo_dash_grid{grid-template-columns:1fr}}
 `;
 
     function useChannels() {
@@ -383,44 +422,194 @@ window.__ModuleLoader__.load({
       return { usage, error, loading, reload };
     }
 
+    function useQuota(active) {
+      const [quota, setQuota] = useState(null);
+      const [error, setError] = useState("");
+      const [loading, setLoading] = useState(false);
+      const reload = useCallback(async () => {
+        setLoading(true);
+        try {
+          const payload = await apiJson("/quota?provider=scnet", { headers: { accept: "application/json" } });
+          setQuota(payload);
+          setError("");
+        } catch (err) {
+          setError(err.message);
+        } finally {
+          setLoading(false);
+        }
+      }, []);
+      useEffect(() => {
+        if (!active) return undefined;
+        void reload();
+        const timer = setInterval(() => { void reload(); }, 30000);
+        return () => clearInterval(timer);
+      }, [active, reload]);
+      return { quota, error, loading, reload };
+    }
+
+    function QuotaView({ quota, error, loading, onRefresh }) {
+      const num = (value) => Number(value || 0).toLocaleString("zh-CN");
+      if (error) return h("div", { className: "mxo_quota" }, h("p", { className: "mxo_err" }, `读取额度失败：${error}`), h("button", { type: "button", className: "mxo_btn", onClick: onRefresh }, "重试"));
+      if (!quota) return h("div", { className: "mxo_quota" }, h("p", { className: "mxo_loading" }, "加载额度中心…"));
+      if (!quota.ok) return h("div", { className: "mxo_quota" },
+        h("div", { className: "mxo_usage_top" },
+          h("div", null, h("h3", null, "额度中心"), h("p", null, "SCNet 免费额度与账号额度。")),
+          h("button", { type: "button", className: "mxo_btn", disabled: loading, onClick: onRefresh }, loading ? "刷新中…" : "刷新"),
+        ),
+        h("p", { className: "mxo_err" }, quota.error || "暂时拿不到额度信息"),
+      );
+      const remain = Number(quota.remain) || 0;
+      const total = Number(quota.total) || 0;
+      const used = Number(quota.used) || Math.max(0, total - remain);
+      const pct = total > 0 ? Math.max(0, Math.min(100, (remain / total) * 100)) : 0;
+      const records = quota.records || [];
+      return h("div", { className: "mxo_quota" },
+        h("div", { className: "mxo_usage_top" },
+          h("div", null,
+            h("h3", null, "额度中心"),
+            h("p", null, "SCNet 免费额度展示，数据来自已绑定的 SCNet 控制台会话。"),
+          ),
+          h("button", { type: "button", className: "mxo_btn", disabled: loading, onClick: onRefresh }, loading ? "刷新中…" : "刷新"),
+        ),
+        h("div", { className: "mxo_quota_card" },
+          h("div", { className: "mxo_quota_head" },
+            h("div", null, h("small", { className: "mxo_hint" }, "SCNet 免费额度"), h("div", { className: "mxo_quota_remain" }, `${num(remain)} / ${num(total)}`)),
+            h("span", { className: "mxo_pill on" }, `${pct.toFixed(1)}%`),
+          ),
+          h("div", { className: "mxo_progress" }, h("div", { style: { width: `${pct}%` } })),
+          h("div", { className: "mxo_quota_small" }, h("span", null, `已用 ${num(used)}`), h("span", null, `可用 ${num(remain)}`)),
+        ),
+        h("h4", { className: "mxo_hint" }, "按模型额度"),
+        records.length
+          ? h("div", { className: "mxo_quota_records" },
+              records.map((record) => h("div", { key: record.model, className: "mxo_quota_record" },
+                h("div", null,
+                  h("b", null, record.model),
+                  record.expireTime ? h("small", null, `到期 ${record.expireTime}`) : null,
+                ),
+                h("div", { className: "mxo_numbers" }, h("span", null, `剩余 ${num(record.remain)} / ${num(record.total)}`)),
+              )),
+            )
+          : h("p", { className: "mxo_hint" }, "该账号暂无按模型额度记录。"),
+        h("p", { className: "mxo_hint" }, "TRAE、Loomy、MiniMax Code 的余额由各自平台账号决定，MuxOne 不采集。"),
+      );
+    }
+
     function UsageView({ usage, error, loading, onRefresh }) {
       const num = (value) => Number(value || 0).toLocaleString("zh-CN");
       const totals = usage?.totals || {};
       const today = usage?.today || {};
-      const providers = usage?.providers || [];
       const models = usage?.models || [];
-      const providerNames = { trae: "TRAE", loomy: "Loomy", minimax: "MiniMax Code", scnet: "SCNet" };
-      const stat = (label, value) => h("div", { className: "mxo_stat" }, h("small", null, label), h("strong", null, num(value)));
-      const rows = (items, keyName, labeler) => items.length
-        ? h("div", { className: "mxo_usage_rows" },
-            items.slice(0, 12).map((item) => h("div", { key: item[keyName], className: "mxo_usage_row" },
-              h("div", null,
-                h("b", null, labeler(item)),
-                h("small", null, `成功 ${num(item.success)} · 失败 ${num(item.errors)}`),
-              ),
-              h("div", { className: "mxo_numbers" },
-                h("span", null, `请求 ${num(item.requests)}`),
-                h("span", null, `Tokens ${num(item.totalTokens)}`),
-              ),
-            )),
+      const daily = usage?.daily || [];
+      const recent = usage?.recent || [];
+      const sparkline = (values, color) => {
+        const vals = (values && values.length ? values : [0, 0]).map((value) => Number(value) || 0);
+        const max = Math.max(1, ...vals);
+        const width = 76;
+        const height = 28;
+        const points = vals.map((value, index) => `${(index / Math.max(1, vals.length - 1)) * width},${height - 2 - (value / max) * (height - 4)}`).join(" ");
+        return h("svg", { width, height, viewBox: `0 0 ${width} ${height}`, "aria-hidden": "true" },
+          h("polyline", { points, fill: "none", stroke: color, strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round" }),
+        );
+      };
+      const card = (label, value, spark, meta) => h("div", { className: "mxo_dash_card" },
+        h("span", { className: "label" }, label),
+        h("span", { className: "value" }, value),
+        h("div", { style: { display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: "8px", marginTop: "auto" } },
+          spark,
+          h("span", { className: "meta" }, meta),
+        ),
+      );
+      const tokenChart = (days) => {
+        if (!days.length) return h("p", { className: "mxo_hint" }, "暂无每日数据");
+        const width = 640;
+        const height = 200;
+        const left = 42;
+        const right = 12;
+        const top = 14;
+        const bottom = 28;
+        const max = Math.max(1, ...days.map((day) => Number(day.totalTokens) || 0));
+        const x = (index) => left + (index / Math.max(1, days.length - 1)) * (width - left - right);
+        const y = (value) => height - bottom - (value / max) * (height - top - bottom);
+        const points = days.map((day, index) => [x(index), y(Number(day.totalTokens) || 0)]);
+        const grid = [0, 0.25, 0.5, 0.75, 1].map((frac) => {
+          const yy = height - bottom - frac * (height - top - bottom);
+          return h("g", { key: frac },
+            h("line", { x1: left, x2: width - right, y1: yy, y2: yy, stroke: "#24324a", strokeDasharray: "3 4", strokeWidth: 1 }),
+            h("text", { x: left - 6, y: yy + 3, fill: "#64748b", fontSize: 10, textAnchor: "end" }, Math.round(max * frac).toLocaleString("zh-CN")),
+          );
+        });
+        return h("svg", { viewBox: `0 0 ${width} ${height}`, style: { width: "100%", height: "auto", display: "block" } },
+          h("defs", null, h("linearGradient", { id: "mxoAreaGradient", x1: "0", y1: "0", x2: "0", y2: "1" },
+            h("stop", { offset: "0%", stopColor: "#8b5cf6", stopOpacity: "0.55" }),
+            h("stop", { offset: "100%", stopColor: "#22d3ee", stopOpacity: "0" }),
+          )),
+          grid,
+          h("polygon", {
+            points: `${left},${height - bottom} ${points.map((point) => point.join(",")).join(" ")} ${width - right},${height - bottom}`,
+            fill: "url(#mxoAreaGradient)",
+          }),
+          h("polyline", {
+            points: points.map((point) => point.join(",")).join(" "),
+            fill: "none",
+            stroke: "#9f7aea",
+            strokeWidth: 2.5,
+            strokeLinecap: "round",
+            strokeLinejoin: "round",
+          }),
+          points.map(([px, py], index) => h("g", { key: days[index].date },
+            h("circle", { cx: px, cy: py, r: 3, fill: "#0b1220", stroke: "#22d3ee", strokeWidth: 2 }),
+            h("text", { x: px, y: height - 8, fill: "#64748b", fontSize: 10, textAnchor: "middle" }, String(days[index].date).slice(5)),
+          )),
+        );
+      };
+      const trend = daily.slice(-7);
+      const ranking = models.slice(0, 6);
+      const maxTokens = Math.max(1, ...ranking.map((item) => Number(item.totalTokens) || 0));
+      const rankingView = ranking.length
+        ? h("div", { className: "mxo_rank" }, ranking.map((item) => h("div", { key: item.model, className: "mxo_rank_row" },
+            h("span", { className: "mxo_rank_label", title: item.model }, item.model),
+            h("div", { className: "mxo_rank_bar" }, h("div", { className: "mxo_rank_fill", style: { width: `${Math.max(4, Math.round(((Number(item.totalTokens) || 0) / maxTokens) * 100))}%` } })),
+            h("span", { className: "mxo_rank_value" }, num(item.totalTokens)),
+          )))
+        : h("p", { className: "mxo_hint" }, "暂无模型用量");
+      const logs = recent.length
+        ? h("div", { style: { overflowX: "auto" } },
+            h("table", { className: "mxo_logs" },
+              h("thead", null, h("tr", null, ["时间", "模型", "输入 token", "输出 token", "延迟", "状态"].map((label) => h("th", { key: label }, label)))),
+              h("tbody", null, recent.slice(0, 8).map((item, index) => h("tr", { key: `${item.time}-${index}` },
+                h("td", null, new Date(item.time).toLocaleTimeString("zh-CN", { hour12: false })),
+                h("td", null, item.model),
+                h("td", null, num(item.promptTokens)),
+                h("td", null, num(item.completionTokens)),
+                h("td", null, item.latencyMs ? `${item.latencyMs}ms` : "-"),
+                h("td", { className: item.success ? "ok" : "fail" }, item.success ? "成功" : `失败 ${item.status}`),
+              ))),
+            ),
           )
-        : h("p", { className: "mxo_hint" }, "暂无调用记录");
-      if (error) return h("div", { className: "mxo_usage" }, h("p", { className: "mxo_err" }, `读取用量失败：${error}`), h("button", { type: "button", className: "mxo_btn", onClick: onRefresh }, "重试"));
-      if (!usage) return h("div", { className: "mxo_usage" }, h("p", { className: "mxo_loading" }, "加载用量统计…"));
-      return h("div", { className: "mxo_usage" },
-        h("div", { className: "mxo_usage_top" },
+        : h("p", { className: "mxo_hint" }, "暂无请求记录");
+      if (error) return h("div", { className: "mxo_dash" }, h("p", { className: "mxo_err" }, `读取用量失败：${error}`), h("button", { type: "button", className: "mxo_btn", onClick: onRefresh }, "重试"));
+      if (!usage) return h("div", { className: "mxo_dash" }, h("p", { className: "mxo_loading" }, "加载数据看板…"));
+      const successRate = totals.requests ? `${((totals.success / totals.requests) * 100).toFixed(1)}%` : "0.0%";
+      return h("div", { className: "mxo_dash" },
+        h("div", { className: "mxo_dash_head" },
           h("div", null,
-            h("h3", null, "用量统计"),
-            h("p", null, "统计 /v1/chat/completions 调用；Token 取自上游 usage，无 usage 时记 0。"),
+            h("div", { className: "mxo_dash_title" }, "数据看板"),
+            h("div", { className: "mxo_dash_sub" }, "请求与 Token 统计 · 每次 /v1/chat/completions 自动记录"),
           ),
           h("button", { type: "button", className: "mxo_btn", disabled: loading, onClick: onRefresh }, loading ? "刷新中…" : "刷新"),
         ),
-        h("div", { className: "mxo_stats" }, stat("总请求", totals.requests), stat("成功", totals.success), stat("失败", totals.errors), stat("总 Tokens", totals.totalTokens)),
-        h("div", { className: "mxo_stats" }, stat("今日请求", today.requests), stat("今日成功", today.success), stat("今日失败", today.errors), stat("今日 Tokens", today.totalTokens)),
-        h("h4", { className: "mxo_hint" }, "按渠道"),
-        rows(providers, "provider", (item) => providerNames[item.provider] || item.provider),
-        h("h4", { className: "mxo_hint" }, "按模型"),
-        rows(models, "model", (item) => item.model),
+        h("div", { className: "mxo_dash_stats" },
+          card("Token 用量 · 24h", num(today.totalTokens), sparkline(trend.map((day) => day.totalTokens), "#8b5cf6"), `总 Tokens ${num(totals.totalTokens)}`),
+          card("请求总数", num(totals.requests), sparkline(trend.map((day) => day.requests), "#22d3ee"), `今日 ${num(today.requests)}`),
+          card("活跃模型数", num(models.length), sparkline(trend.map((day) => day.requests), "#a78bfa"), "按模型统计"),
+          card("成功率", successRate, sparkline(trend.map((day) => (day.requests ? day.success / day.requests : 0)), "#34d399"), `失败 ${num(totals.errors)}`),
+        ),
+        h("div", { className: "mxo_dash_grid" },
+          h("div", { className: "mxo_dash_chart" }, h("h4", null, "每日 Token 消耗趋势"), tokenChart(trend)),
+          h("div", { className: "mxo_dash_chart" }, h("h4", null, "模型 Token 使用排行"), rankingView),
+        ),
+        h("div", { className: "mxo_dash_chart" }, h("h4", null, "最近请求日志"), logs),
       );
     }
 
@@ -432,7 +621,8 @@ window.__ModuleLoader__.load({
       const [updateMsg, setUpdateMsg] = useState("");
       const [applying, setApplying] = useState(false);
       const [tab, setTab] = useState("channels");
-      const usageState = useUsage(tab === "usage");
+      const usageState = useUsage(tab === "dashboard");
+      const quotaState = useQuota(tab === "quota");
 
       const checkUpdate = useCallback(async () => {
         setUpdateBusy(true);
@@ -513,7 +703,8 @@ window.__ModuleLoader__.load({
                 : null,
         h("div", { className: "mxo_tabs" },
           h("button", { type: "button", className: `mxo_tab${tab === "channels" ? " active" : ""}`, onClick: () => setTab("channels") }, "渠道"),
-          h("button", { type: "button", className: `mxo_tab${tab === "usage" ? " active" : ""}`, onClick: () => setTab("usage") }, "用量统计"),
+          h("button", { type: "button", className: `mxo_tab${tab === "dashboard" ? " active" : ""}`, onClick: () => setTab("dashboard") }, "数据看板"),
+          h("button", { type: "button", className: `mxo_tab${tab === "quota" ? " active" : ""}`, onClick: () => setTab("quota") }, "额度中心"),
         ),
         tab === "channels"
           ? h("div", { className: "mxo_tab_body" },
@@ -523,7 +714,9 @@ window.__ModuleLoader__.load({
                 channels.map((channel) => h(ChannelCard, { key: channel.id, channel, onToggle: toggle, onChanged: load })),
               ),
             )
-          : h(UsageView, { ...usageState, onRefresh: usageState.reload }),
+          : tab === "dashboard"
+            ? h(UsageView, { ...usageState, onRefresh: usageState.reload })
+            : h(QuotaView, { ...quotaState, onRefresh: quotaState.reload }),
       );
     }
 

@@ -21,7 +21,7 @@ from pathlib import Path
 import muxone_providers as mp
 import muxone_updater as updater
 
-VERSION = "1.1.2"
+VERSION = "1.1.3"
 ROOT = Path(__file__).resolve().parent
 ACCOUNTS_DIR = ROOT / "accounts"
 SCNET_PATH = ACCOUNTS_DIR / "scnet-keys.json"
@@ -185,10 +185,18 @@ def split_model(model):
 
 def _restart_self():
     args = [sys.executable, str(Path(__file__).resolve()), "--port", str(server_port[0])]
-    flags = 0
-    if os.name == "nt":
-        flags = 0x00000008 | 0x00000200
-    subprocess.Popen(args, cwd=str(ROOT), creationflags=flags, close_fds=True)
+    flags = subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0
+    log_path = ROOT / ".muxone-restart.log"
+    with open(log_path, "ab") as log:
+        subprocess.Popen(
+            args,
+            cwd=str(ROOT),
+            creationflags=flags,
+            close_fds=True,
+            stdin=subprocess.DEVNULL,
+            stdout=log,
+            stderr=log,
+        )
     os._exit(0)
 
 

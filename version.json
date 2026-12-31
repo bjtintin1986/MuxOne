@@ -1,7 +1,7 @@
 {
-  "version": "1.1.2",
+  "version": "1.1.3",
   "channel": "release",
-  "notes": "MuxOne 1.1.2: refresh project description and verify domestic auto update.",
+  "notes": "MuxOne 1.1.3: fix auto-update self-restart process launching.",
   "files": [
     "muxone_server.py",
     "muxone_providers.py",

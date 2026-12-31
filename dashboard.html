@@ -40,6 +40,19 @@ main{max-width:1080px;margin:24px auto;padding:0 20px}
 .form button:disabled{opacity:.5;cursor:default}
 .status{font-size:12px;color:var(--muted);min-height:20px}
 .error{color:#dc2626}
+.tabs{display:flex;gap:8px;margin-bottom:14px;border-bottom:1px solid var(--line);padding-bottom:8px}
+.tab{border:0;background:transparent;padding:7px 12px;border-radius:8px;cursor:pointer;color:var(--muted);font:inherit}
+.tab.active{background:#fff;color:var(--text);font-weight:600;box-shadow:var(--shadow)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin:12px 0}
+.stat{border:1px solid var(--line);border-radius:10px;background:#fff;padding:12px 14px}
+.stat small{display:block;color:var(--muted);font-size:12px}
+.stat strong{display:block;font-size:20px;margin-top:4px}
+.usage-list{display:flex;flex-direction:column;gap:8px}
+.usage-row{display:flex;justify-content:space-between;align-items:center;gap:10px;border:1px solid var(--line);border-radius:8px;padding:9px 11px;font-size:13px}
+.usage-row small{display:block;color:var(--muted);font-size:12px}
+.usage-row .nums{display:flex;gap:14px;flex-wrap:wrap;justify-content:flex-end;color:var(--muted);font-size:12px}
+.usage-section{margin-top:18px}
+.usage-section h3{font-size:14px;margin:0 0 8px}
 </style>
 </head>
 <body>
@@ -48,6 +61,11 @@ main{max-width:1080px;margin:24px auto;padding:0 20px}
   <p>独立多渠道路由 · TRAE · Loomy · MiniMax Code · SCNet（曙光）</p>
 </header>
 <main>
+  <div class="tabs">
+    <button class="tab active" id="tabChannels" onclick="switchTab('channels')">渠道</button>
+    <button class="tab" id="tabUsage" onclick="switchTab('usage')">用量统计</button>
+  </div>
+  <div id="channelsView">
   <div class="toolbar">
     <div class="status" id="status">正在读取渠道状态…</div>
     <button onclick="loadChannels()">刷新</button>
@@ -62,6 +80,23 @@ main{max-width:1080px;margin:24px auto;padding:0 20px}
       <button id="addBtn" onclick="addAccount()">添加账号</button>
     </div>
     <p class="status" id="panelStatus"></p>
+  </div>
+  </div>
+  <div id="usageView" class="hidden">
+    <div class="toolbar">
+      <div class="status" id="usageStatus">正在读取用量…</div>
+      <button onclick="loadUsage()">刷新</button>
+    </div>
+    <div class="stats" id="usageTotals"></div>
+    <div class="stats" id="usageToday"></div>
+    <div class="usage-section">
+      <h3>按渠道</h3>
+      <div class="usage-list" id="usageProviders"></div>
+    </div>
+    <div class="usage-section">
+      <h3>按模型</h3>
+      <div class="usage-list" id="usageModels"></div>
+    </div>
   </div>
 </main>
 <script>
@@ -152,6 +187,39 @@ async function removeAccount(provider, id) {
     await loadChannels();
     await manage(provider, true);
   } catch (e) { alert('删除失败：' + e.message); }
+}
+let currentTab = 'channels';
+function switchTab(tab) {
+  currentTab = tab;
+  document.getElementById('tabChannels').classList.toggle('active', tab === 'channels');
+  document.getElementById('tabUsage').classList.toggle('active', tab === 'usage');
+  document.getElementById('channelsView').classList.toggle('hidden', tab !== 'channels');
+  document.getElementById('usageView').classList.toggle('hidden', tab !== 'usage');
+  if (tab === 'usage') loadUsage();
+}
+const num = (v) => Number(v || 0).toLocaleString('zh-CN');
+const providerNames = { trae: 'TRAE', loomy: 'Loomy', minimax: 'MiniMax Code', scnet: 'SCNet' };
+function statHtml(label, value) {
+  return `<div class="stat"><small>${label}</small><strong>${num(value)}</strong></div>`;
+}
+function usageRowsHtml(items, keyName, labeler) {
+  if (!items || !items.length) return '<div class="meta">暂无调用记录</div>';
+  return items.slice(0, 20).map((item) => `<div class="usage-row"><div><strong>${labeler(item)}</strong><small>成功 ${num(item.success)} · 失败 ${num(item.errors)}</small></div><div class="nums"><span>请求 ${num(item.requests)}</span><span>Tokens ${num(item.totalTokens)}</span></div></div>`).join('');
+}
+async function loadUsage() {
+  const status = document.getElementById('usageStatus');
+  try {
+    const data = await api('/api/usage');
+    const totals = data.totals || {};
+    const today = data.today || {};
+    document.getElementById('usageTotals').innerHTML = statHtml('总请求', totals.requests) + statHtml('成功', totals.success) + statHtml('失败', totals.errors) + statHtml('总 Tokens', totals.totalTokens);
+    document.getElementById('usageToday').innerHTML = statHtml('今日请求', today.requests) + statHtml('今日成功', today.success) + statHtml('今日失败', today.errors) + statHtml('今日 Tokens', today.totalTokens);
+    document.getElementById('usageProviders').innerHTML = usageRowsHtml(data.providers || [], 'provider', (item) => providerNames[item.provider] || item.provider);
+    document.getElementById('usageModels').innerHTML = usageRowsHtml(data.models || [], 'model', (item) => item.model);
+    status.textContent = `已更新 · ${new Date().toLocaleTimeString()}`;
+  } catch (e) {
+    status.innerHTML = `<span class="error">读取用量失败：${e.message}</span>`;
+  }
 }
 loadChannels();
 </script>

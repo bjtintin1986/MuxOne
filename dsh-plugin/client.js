@@ -59,6 +59,23 @@ window.__ModuleLoader__.load({
 .mxo_update{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;padding:9px 12px;font-size:12px;color:var(--dsw-alias-label-secondary)}
 .mxo_update.available{border-color:#f59e0b;background:rgba(245,158,11,.08);color:var(--dsw-alias-label-primary)}
 .mxo_update .mxo_actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.mxo_actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.mxo_tabs{display:flex;gap:8px;border-bottom:1px solid var(--dsw-alias-border-l1);padding-bottom:8px}
+.mxo_tab{appearance:none;border:0;background:transparent;color:var(--dsw-alias-label-secondary);padding:6px 12px;border-radius:8px;font-size:12px;cursor:pointer}
+.mxo_tab.active{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);font-weight:600}
+.mxo_tab_body{display:flex;flex-direction:column;gap:14px}
+.mxo_usage{display:flex;flex-direction:column;gap:12px}
+.mxo_usage_top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.mxo_usage_top h3{margin:0;font-size:14px}
+.mxo_usage_top p{margin:4px 0 0;font-size:12px;color:var(--dsw-alias-label-secondary)}
+.mxo_stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px}
+.mxo_stat{border:1px solid var(--dsw-alias-border-l1);border-radius:8px;padding:10px 12px;background:var(--dsw-alias-bg-layer-2)}
+.mxo_stat small{display:block;font-size:11px;color:var(--dsw-alias-label-secondary)}
+.mxo_stat strong{display:block;font-size:18px;margin-top:3px}
+.mxo_usage_rows{display:flex;flex-direction:column;gap:8px}
+.mxo_usage_row{display:flex;justify-content:space-between;align-items:center;gap:10px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;padding:8px 10px;font-size:12px}
+.mxo_usage_row small{color:var(--dsw-alias-label-secondary)}
+.mxo_usage_row .mxo_numbers{display:flex;gap:14px;flex-wrap:wrap;justify-content:flex-end}
 `;
 
     function useChannels() {
@@ -341,6 +358,72 @@ window.__ModuleLoader__.load({
       );
     }
 
+    function useUsage(active) {
+      const [usage, setUsage] = useState(null);
+      const [error, setError] = useState("");
+      const [loading, setLoading] = useState(false);
+      const reload = useCallback(async () => {
+        setLoading(true);
+        try {
+          const payload = await apiJson("/usage", { headers: { accept: "application/json" } });
+          setUsage(payload);
+          setError("");
+        } catch (err) {
+          setError(err.message);
+        } finally {
+          setLoading(false);
+        }
+      }, []);
+      useEffect(() => {
+        if (!active) return undefined;
+        void reload();
+        const timer = setInterval(() => { void reload(); }, 5000);
+        return () => clearInterval(timer);
+      }, [active, reload]);
+      return { usage, error, loading, reload };
+    }
+
+    function UsageView({ usage, error, loading, onRefresh }) {
+      const num = (value) => Number(value || 0).toLocaleString("zh-CN");
+      const totals = usage?.totals || {};
+      const today = usage?.today || {};
+      const providers = usage?.providers || [];
+      const models = usage?.models || [];
+      const providerNames = { trae: "TRAE", loomy: "Loomy", minimax: "MiniMax Code", scnet: "SCNet" };
+      const stat = (label, value) => h("div", { className: "mxo_stat" }, h("small", null, label), h("strong", null, num(value)));
+      const rows = (items, keyName, labeler) => items.length
+        ? h("div", { className: "mxo_usage_rows" },
+            items.slice(0, 12).map((item) => h("div", { key: item[keyName], className: "mxo_usage_row" },
+              h("div", null,
+                h("b", null, labeler(item)),
+                h("small", null, `成功 ${num(item.success)} · 失败 ${num(item.errors)}`),
+              ),
+              h("div", { className: "mxo_numbers" },
+                h("span", null, `请求 ${num(item.requests)}`),
+                h("span", null, `Tokens ${num(item.totalTokens)}`),
+              ),
+            )),
+          )
+        : h("p", { className: "mxo_hint" }, "暂无调用记录");
+      if (error) return h("div", { className: "mxo_usage" }, h("p", { className: "mxo_err" }, `读取用量失败：${error}`), h("button", { type: "button", className: "mxo_btn", onClick: onRefresh }, "重试"));
+      if (!usage) return h("div", { className: "mxo_usage" }, h("p", { className: "mxo_loading" }, "加载用量统计…"));
+      return h("div", { className: "mxo_usage" },
+        h("div", { className: "mxo_usage_top" },
+          h("div", null,
+            h("h3", null, "用量统计"),
+            h("p", null, "统计 /v1/chat/completions 调用；Token 取自上游 usage，无 usage 时记 0。"),
+          ),
+          h("button", { type: "button", className: "mxo_btn", disabled: loading, onClick: onRefresh }, loading ? "刷新中…" : "刷新"),
+        ),
+        h("div", { className: "mxo_stats" }, stat("总请求", totals.requests), stat("成功", totals.success), stat("失败", totals.errors), stat("总 Tokens", totals.totalTokens)),
+        h("div", { className: "mxo_stats" }, stat("今日请求", today.requests), stat("今日成功", today.success), stat("今日失败", today.errors), stat("今日 Tokens", today.totalTokens)),
+        h("h4", { className: "mxo_hint" }, "按渠道"),
+        rows(providers, "provider", (item) => providerNames[item.provider] || item.provider),
+        h("h4", { className: "mxo_hint" }, "按模型"),
+        rows(models, "model", (item) => item.model),
+      );
+    }
+
     function MuxOnePanel() {
       const { data, error, load } = useChannels();
       const [saving, setSaving] = useState("");
@@ -348,6 +431,8 @@ window.__ModuleLoader__.load({
       const [updateBusy, setUpdateBusy] = useState(false);
       const [updateMsg, setUpdateMsg] = useState("");
       const [applying, setApplying] = useState(false);
+      const [tab, setTab] = useState("channels");
+      const usageState = useUsage(tab === "usage");
 
       const checkUpdate = useCallback(async () => {
         setUpdateBusy(true);
@@ -426,11 +511,19 @@ window.__ModuleLoader__.load({
               : update && update.error
                 ? h("div", { className: "mxo_update" }, `更新检查失败：${update.error}`)
                 : null,
-        error ? h("p", { className: "mxo_err" }, `读取 MuxOne 状态失败：${error}`) : null,
-        !data && !error ? h("p", { className: "mxo_loading" }, "加载中…") : null,
-        h("div", { className: "mxo_cards" },
-          channels.map((channel) => h(ChannelCard, { key: channel.id, channel, onToggle: toggle, onChanged: load })),
+        h("div", { className: "mxo_tabs" },
+          h("button", { type: "button", className: `mxo_tab${tab === "channels" ? " active" : ""}`, onClick: () => setTab("channels") }, "渠道"),
+          h("button", { type: "button", className: `mxo_tab${tab === "usage" ? " active" : ""}`, onClick: () => setTab("usage") }, "用量统计"),
         ),
+        tab === "channels"
+          ? h("div", { className: "mxo_tab_body" },
+              error ? h("p", { className: "mxo_err" }, `读取 MuxOne 状态失败：${error}`) : null,
+              !data && !error ? h("p", { className: "mxo_loading" }, "加载中…") : null,
+              h("div", { className: "mxo_cards" },
+                channels.map((channel) => h(ChannelCard, { key: channel.id, channel, onToggle: toggle, onChanged: load })),
+              ),
+            )
+          : h(UsageView, { ...usageState, onRefresh: usageState.reload }),
       );
     }
 

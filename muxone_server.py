@@ -22,7 +22,7 @@ import muxone_providers as mp
 import muxone_updater as updater
 import muxone_usage as usage_stats
 
-VERSION = "1.3.0"
+VERSION = "1.3.1"
 ROOT = Path(__file__).resolve().parent
 ACCOUNTS_DIR = ROOT / "accounts"
 SCNET_PATH = ACCOUNTS_DIR / "scnet-keys.json"

@@ -1,0 +1,1823 @@
+#!/usr/bin/env python3
+"""Multi-provider adapters for MuxOne.
+
+The original SCNet gateway stayed in scnet_proxy.py.  This module adds the
+channels that share the same local OpenAI-compatible gateway:
+
+* loomy   - XiFei Loomy, OpenAI-compatible, token auth
+* minimax - MiniMax Code, Anthropic Messages wire under /mavis
+* trae    - ByteDance TRAE (the user's "tera"), SOLO wire
+
+Only Python's standard library is used.  Credentials are kept in
+accounts/muxone-channels.json and never leave the local machine.
+"""
+from __future__ import annotations
+
+import base64
+import hashlib
+import json
+import secrets
+import ssl
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
+from pathlib import Path
+
+import trae_agent_v3 as trae_v3
+
+USER_AGENT = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36"
+)
+
+PROVIDER_META = {
+    "loomy": {
+        "name": "Loomy",
+        "vendor": "讯飞",
+        "tagline": "微信扫码，或短信验证码备用",
+        "icon": "LO",
+        "color": "#2563eb",
+        "loginHint": "粘贴 Loomy 登录后的 access token，或使用 OFM 导入的 token",
+    },
+    "minimax": {
+        "name": "MiniMax Code",
+        "vendor": "MiniMax · minimax.cn",
+        "tagline": "国内站点：设备码 + PKCE，每日签到",
+        "icon": "MM",
+        "color": "#ec4899",
+        "loginHint": "使用 MiniMax Code 访问令牌，或直接在下方发起设备码登录",
+    },
+    "trae": {
+        "name": "TRAE",
+        "vendor": "字节 · trae.cn",
+        "tagline": "字节账号池，支持模型级冷却与切换",
+        "icon": "TR",
+        "color": "#111827",
+        "loginHint": "粘贴 TRAE 登录后的 access token（refresh token 可一并填写）",
+    },
+}
+
+FALLBACK_MODELS = {
+    "loomy": [
+        {"id": "deepseek-v4-flash-0731", "name": "DeepSeek V4 Flash 0731", "contextWindow": 1048576},
+        {"id": "MiniMax-M3", "name": "MiniMax M3", "contextWindow": 1048576},
+        {"id": "Kimi-k2.6", "name": "Kimi k2.6", "contextWindow": 262144},
+        {"id": "qwen-3.8-max", "name": "Qwen 3.8 Max", "contextWindow": 1000000},
+        {"id": "GLM-5.3-Flash", "name": "GLM 5.3 Flash", "contextWindow": 1048576},
+        {"id": "qwen3.8-flash", "name": "qwen 3.8 flash", "contextWindow": 1000000},
+        {"id": "spark-x", "name": "Spark X2.5", "contextWindow": 1048576},
+        {"id": "mimo-v2.5", "name": "MiMo V2.5", "contextWindow": 1048576},
+    ],
+    "minimax": [
+        {"id": "MiniMax-M3.1-Flash-Preview", "name": "M3.1-Flash-Preview", "contextWindow": 1000000, "maxTokens": 128000},
+        {"id": "MiniMax-M3", "name": "M3", "contextWindow": 1000000, "maxTokens": 128000},
+        {"id": "MiniMax-M2.7-highspeed", "name": "M2.7-highspeed", "contextWindow": 200000, "maxTokens": 128000},
+        {"id": "MiniMax-M2.7", "name": "M2.7", "contextWindow": 200000, "maxTokens": 128000},
+    ],
+    "trae": [
+        {"id": "qwen4-max", "name": "Qwen4-Max (Pro+)"},
+        {"id": "qwen3.8-max", "name": "Qwen3.8-Max"},
+        {"id": "glm-5.4", "name": "GLM-5.4"},
+        {"id": "glm-5.3-flashx", "name": "GLM-5.3-FlashX"},
+        {"id": "glm-5.3", "name": "GLM-5.3"},
+        {"id": "glm-5.3-flash", "name": "GLM-5.3-Flash"},
+        {"id": "kimi-k3.1-pro", "name": "Kimi-K3.1-Pro"},
+        {"id": "kimi-k3.1-pro-highspeed", "name": "Kimi-K3.1-Highspeed"},
+        {"id": "kimi-k2.8-preview", "name": "Kimi-K2.8-Preview"},
+        {"id": "mimo-v2.6-pro", "name": "MiMo-V2.6-Pro"},
+        {"id": "mimo-v2.6-flash", "name": "MiMo-V2.6-Flash"},
+        {"id": "minimax-m3.1-flash", "name": "MiniMax-M3.1-Flash"},
+        {"id": "step-5-preview", "name": "Step-5-Preview"},
+        {"id": "deepseek-v4.1-flash-1214", "name": "DeepSeek-V4.1-Flash-1214"},
+        {"id": "deepseek-v4.1-flash", "name": "DeepSeek-V4.1-Flash"},
+        {"id": "DeepSeek-V4-Flash-Official", "name": "DeepSeek V4 Flash Official", "contextWindow": 200000},
+        {"id": "Doubao-Seed-2.1-Pro", "name": "Doubao Seed 2.1 Pro", "contextWindow": 200000},
+        {"id": "seed-code-pro-0430", "name": "Seed Code Pro 0430", "contextWindow": 200000},
+        {"id": "Doubao-Seed-2.1-Turbo", "name": "Doubao Seed 2.1 Turbo", "contextWindow": 200000},
+        {"id": "Doubao-Seed-2.0-Code", "name": "Doubao Seed 2.0 Code", "contextWindow": 200000},
+        {"id": "glm-5.2", "name": "GLM-5.2", "contextWindow": 200000},
+        {"id": "glm-5", "name": "GLM-5", "contextWindow": 200000},
+        {"id": "DeepSeek-V4-Pro", "name": "DeepSeek V4 Pro", "contextWindow": 200000},
+        {"id": "DeepSeek-V4-Flash", "name": "DeepSeek V4 Flash", "contextWindow": 200000},
+        {"id": "kimi-k3", "name": "Kimi K3", "contextWindow": 200000},
+        {"id": "kimi-k2.7-code", "name": "Kimi K2.7 Code", "contextWindow": 200000},
+        {"id": "minimax-m3", "name": "MiniMax M3", "contextWindow": 200000},
+        {"id": "qwen-3.7-plus", "name": "Qwen 3.7 Plus", "contextWindow": 200000},
+    ],
+}
+
+TRAE_CHANNELS = [
+    "solo_agent", "solo_work_lite", "solo_agent_remote", "solo_work_remote", "solo_agent_lite",
+    "chat_v3", "builder_v3", "solo_coder", "solo_design_lite", "solo_design_remote",
+    "git_ai", "code_reviewer", "code_review_summary", "multimodal", "system_diagnosis",
+]
+
+TRAE_API = "https://trae-api-cn.mchost.guru"
+TRAE_OAUTH = "https://api.trae.com.cn"
+TRAE_OAUTH_EXCHANGE = "/cloudide/api/v3/trae/oauth/ExchangeToken"
+TRAE_CLIENT_ID = "en1oxy7wnw8j9n"
+TRAE_USER_AGENT = "TraeClient/TTNet"
+TRAE_APP_ID = "6eefa01c-1036-4c7e-9ca5-d891f63bfcd8"
+TRAE_IDE_VERSION = "3.4.38"
+TRAE_IDE_VERSION_CODE = "20261124"
+TRAE_PACKAGE_TYPE = "stable_cn"
+TRAE_LSCBD_AID = "787976"
+TRAE_LSCBD_PLATFORM = "windows"
+TRAE_CHAT_REFERER = "https://www.trae.cn/"
+
+_channel_lock = threading.RLock()
+_channels_path = None
+_channels_cache = None
+_model_cache = {}
+_model_cache_ttl = 30
+_pending_login = {}
+_pending_lock = threading.RLock()
+
+
+def configure(accounts_dir):
+    global _channels_path, _channels_cache
+    _channels_path = Path(accounts_dir) / "muxone-channels.json"
+    _channels_cache = None
+
+
+def _load_json(path, default):
+    try:
+        with open(path, "r", encoding="utf-8-sig") as fh:
+            return json.load(fh)
+    except Exception:
+        return default
+
+
+def _save_json(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(data, fh, ensure_ascii=False, indent=2)
+    tmp.replace(path)
+
+
+def load_channels():
+    global _channels_cache
+    if _channels_cache is not None:
+        return _channels_cache
+    if _channels_path is None:
+        raise RuntimeError("muxone_providers.configure() was not called")
+    data = _load_json(_channels_path, {})
+    if not isinstance(data, dict):
+        data = {}
+    for pid in PROVIDER_META:
+        cfg = data.get(pid)
+        if not isinstance(cfg, dict):
+            cfg = {}
+        cfg.setdefault("enabled", True)
+        cfg.setdefault("rotation", "priority")
+        cfg.setdefault("accounts", [])
+        if not isinstance(cfg["accounts"], list):
+            cfg["accounts"] = []
+        for index, account in enumerate(cfg["accounts"]):
+            if not isinstance(account, dict):
+                cfg["accounts"][index] = {}
+                account = cfg["accounts"][index]
+            account.setdefault("id", f"{pid}-{int(time.time() * 1000)}-{index}")
+            account.setdefault("name", account.get("id"))
+            account.setdefault("enabled", True)
+            account.setdefault("token", "")
+            account.setdefault("requests", 0)
+            account.setdefault("lastUsedAt", 0)
+            account.setdefault("lastError", "")
+            account.setdefault("coolingUntil", 0)
+            account.setdefault("modelRateLimits", {})
+            cfg["accounts"][index] = account
+        data[pid] = cfg
+    _channels_cache = data
+    return data
+
+
+def save_channels(data=None):
+    global _channels_cache
+    if data is not None:
+        _channels_cache = data
+    if _channels_path is None:
+        raise RuntimeError("muxone_providers.configure() was not called")
+    _save_json(_channels_path, _channels_cache or {})
+
+
+def channel_cfg(provider):
+    return load_channels()[provider]
+
+
+def account_view(provider, account):
+    now = int(time.time() * 1000)
+    limits = account.get("modelRateLimits") or {}
+    cooling = bool(account.get("coolingUntil", 0) > now or any(v > now for v in limits.values()))
+    return {
+        "id": account.get("id"),
+        "provider": provider,
+        "name": account.get("name") or account.get("id"),
+        "enabled": bool(account.get("enabled", True)),
+        "connected": bool(account.get("token")),
+        "requests": int(account.get("requests") or 0),
+        "coolingDown": cooling,
+        "coolingUntil": int(account.get("coolingUntil") or 0),
+        "modelRateLimits": {k: v for k, v in limits.items() if v > now},
+        "lastError": account.get("lastError") or "",
+        "lastUsedAt": int(account.get("lastUsedAt") or 0),
+    }
+
+
+def account_summaries(provider):
+    cfg = channel_cfg(provider)
+    accounts = cfg.get("accounts") or []
+    return [account_view(provider, a) for a in accounts]
+
+
+def add_account(provider, token, name="", refresh_token="", extra=None):
+    token = str(token or "").strip()
+    if provider not in PROVIDER_META:
+        raise ValueError("未知渠道")
+    if not token:
+        raise ValueError("access token 不能为空")
+    data = load_channels()
+    cfg = data[provider]
+    for account in cfg["accounts"]:
+        if account.get("token") == token:
+            if name:
+                account["name"] = name
+            if refresh_token:
+                account["refreshToken"] = refresh_token
+            if isinstance(extra, dict):
+                for key, value in extra.items():
+                    if key not in ("token", "id", "requests"):
+                        account[key] = value
+            save_channels(data)
+            return account_view(provider, account)
+    account = {
+        "id": f"{provider}-{int(time.time() * 1000)}",
+        "name": name or f"{PROVIDER_META[provider]['name']} 账号",
+        "token": token,
+        "enabled": True,
+        "requests": 0,
+        "lastUsedAt": 0,
+        "lastError": "",
+        "coolingUntil": 0,
+        "modelRateLimits": {},
+    }
+    if refresh_token:
+        account["refreshToken"] = refresh_token
+    if isinstance(extra, dict):
+        for key, value in extra.items():
+            if key not in ("token", "id", "requests"):
+                account[key] = value
+    cfg["accounts"].append(account)
+    save_channels(data)
+    return account_view(provider, account)
+
+
+def remove_account(provider, account_id):
+    data = load_channels()
+    cfg = data[provider]
+    before = len(cfg["accounts"])
+    cfg["accounts"] = [a for a in cfg["accounts"] if a.get("id") != account_id]
+    if len(cfg["accounts"]) == before:
+        return False
+    save_channels(data)
+    return True
+
+
+def toggle_account(provider, account_id):
+    data = load_channels()
+    for account in data[provider]["accounts"]:
+        if account.get("id") == account_id:
+            account["enabled"] = not bool(account.get("enabled", True))
+            save_channels(data)
+            return account_view(provider, account)
+    return None
+
+
+def set_channel_enabled(provider, enabled):
+    data = load_channels()
+    data[provider]["enabled"] = bool(enabled)
+    save_channels(data)
+
+
+def _mark_success(account):
+    account["requests"] = int(account.get("requests") or 0) + 1
+    account["lastUsedAt"] = int(time.time() * 1000)
+    account["lastError"] = ""
+    save_channels()
+
+
+def _mark_failure(account, message, model="", kind="", retry_after_ms=0):
+    now = int(time.time() * 1000)
+    account["lastError"] = str(message or kind or "")[:200]
+    if kind == "auth":
+        account["coolingUntil"] = now + 6 * 3600 * 1000
+    elif kind == "quota":
+        limits = account.setdefault("modelRateLimits", {})
+        limits[model or ""] = now + 60 * 60 * 1000
+    elif kind == "rate":
+        wait = retry_after_ms if retry_after_ms > 0 else 60 * 1000
+        account["coolingUntil"] = now + max(15000, min(wait, 10 * 60 * 1000))
+    save_channels()
+
+
+def _account_usable(account, model):
+    if not account.get("enabled", True) or not account.get("token"):
+        return False
+    now = int(time.time() * 1000)
+    if int(account.get("coolingUntil") or 0) > now:
+        return False
+    limits = account.get("modelRateLimits") or {}
+    return int(limits.get(model) or 0) <= now
+
+
+def select_account(provider, model, exclude=None):
+    exclude = exclude or set()
+    cfg = channel_cfg(provider)
+    pool = [a for a in cfg.get("accounts", []) if a.get("id") not in exclude]
+    candidates = [a for a in pool if _account_usable(a, model)]
+    if not candidates:
+        return None
+    rotation = cfg.get("rotation") or "priority"
+    if rotation == "fill-first" or rotation == "priority":
+        return candidates[0]
+    if rotation == "least-used":
+        return sorted(candidates, key=lambda a: int(a.get("requests") or 0))[0]
+    # The provider config doesn't keep a cursor; rotate by request count so a
+    # multi-account pool spreads load without extra state.
+    return min(candidates, key=lambda a: (int(a.get("requests") or 0), int(a.get("lastUsedAt") or 0)))
+
+
+def _parse_sse(response):
+    event = ""
+    data = []
+    buf = b""
+    while True:
+        chunk = response.read(4096)
+        if not chunk:
+            break
+        buf += chunk
+        while b"\n" in buf:
+            line, buf = buf.split(b"\n", 1)
+            line = line.rstrip(b"\r").decode("utf-8", "replace")
+            if line == "":
+                if data:
+                    yield event, "\n".join(data)
+                event = ""
+                data = []
+            elif line.startswith("event:"):
+                event = line[6:].strip()
+            elif line.startswith("data:"):
+                data.append(line[5:].lstrip())
+    if data:
+        yield event, "\n".join(data)
+
+
+def _sse(obj):
+    return ("data: " + json.dumps(obj, ensure_ascii=False) + "\n\n").encode("utf-8")
+
+
+def _json_req(url, method="GET", headers=None, data=None, timeout=30):
+    body = None
+    if data is not None:
+        if isinstance(data, (dict, list)):
+            body = json.dumps(data).encode("utf-8")
+            headers = dict(headers or {})
+            headers.setdefault("Content-Type", "application/json")
+        elif isinstance(data, str):
+            body = data.encode("utf-8")
+        else:
+            body = data
+    req = urllib.request.Request(url, data=body, headers=headers or {}, method=method)
+    ctx = ssl.create_default_context()
+    return urllib.request.urlopen(req, timeout=timeout, context=ctx)
+
+
+def _safe_json(resp):
+    try:
+        return json.loads(resp.read().decode("utf-8", "replace"))
+    except Exception:
+        return None
+
+
+def _error_text(exc):
+    try:
+        raw = exc.read().decode("utf-8", "replace")
+    except Exception:
+        raw = ""
+    if raw:
+        return raw[:1000]
+    return str(exc)
+
+
+def _openai_error_obj(message, err_type="server_error"):
+    return {"error": {"message": str(message), "type": err_type, "param": None, "code": None}}
+
+
+# ---------------------------------------------------------------------------
+# Loomy
+# ---------------------------------------------------------------------------
+
+def _loomy_models_from_payload(payload):
+    rows = payload
+    if isinstance(payload, dict):
+        rows = payload.get("data")
+        if isinstance(rows, dict):
+            rows = rows.get("data") or rows.get("list")
+    if not isinstance(rows, list):
+        return []
+    out = []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        kind = row.get("type")
+        if kind is not None and kind != "chat":
+            continue
+        mid = row.get("id")
+        if not mid:
+            continue
+        raw_name = row.get("name") or mid
+        limit = row.get("limit") if isinstance(row.get("limit"), dict) else {}
+        context = row.get("context_window") or row.get("context_length") or limit.get("context")
+        try:
+            context = int(context) if context else None
+        except Exception:
+            context = None
+        out.append({"id": str(mid), "name": str(raw_name), "contextWindow": context})
+    return out
+
+
+def _loomy_list_models(account):
+    token = account.get("token") or ""
+    if not token:
+        return []
+    req = urllib.request.Request(
+        "https://loomyad.xunfei.cn/api/v1/models",
+        headers={"Accept": "application/json", "token": token, "User-Agent": USER_AGENT},
+    )
+    with urllib.request.urlopen(req, timeout=10, context=ssl.create_default_context()) as resp:
+        payload = _safe_json(resp)
+    return _loomy_models_from_payload(payload)
+
+
+def _loomy_openai_response(account, payload, model=None):
+    token = account.get("token") or ""
+    stream = bool(payload.get("stream"))
+    headers = {
+        "Authorization": "Bearer " + token,
+        "token": token,
+        "Content-Type": "application/json;charset=utf-8",
+        "Accept": "text/event-stream" if stream else "application/json",
+        "User-Agent": USER_AGENT,
+    }
+    body = dict(payload)
+    if model:
+        body["model"] = model
+    req = urllib.request.Request(
+        "https://loomyad.xunfei.cn/api/v1/chat/completions",
+        data=json.dumps(body).encode("utf-8"),
+        headers=headers,
+        method="POST",
+    )
+    return urllib.request.urlopen(req, timeout=600, context=ssl.create_default_context())
+
+
+# ---------------------------------------------------------------------------
+# MiniMax Code (Anthropic Messages wire)
+# ---------------------------------------------------------------------------
+
+def _data_url_to_image(value):
+    if not isinstance(value, str):
+        return None
+    if value.startswith("data:") and ";base64," in value:
+        head, data = value.split(",", 1)
+        media = head[5:].split(";", 1)[0] or "image/png"
+        return {"type": "image", "source": {"type": "base64", "media_type": media, "data": data}}
+    if value.startswith("http://") or value.startswith("https://"):
+        return {"type": "image", "source": {"type": "url", "url": value}}
+    return None
+
+
+def _content_to_anthropic(content):
+    if isinstance(content, str):
+        return [{"type": "text", "text": content}]
+    if not isinstance(content, list):
+        return []
+    blocks = []
+    for item in content:
+        if isinstance(item, str):
+            blocks.append({"type": "text", "text": item})
+            continue
+        if not isinstance(item, dict):
+            continue
+        kind = item.get("type")
+        if kind == "text":
+            blocks.append({"type": "text", "text": str(item.get("text") or "")})
+        elif kind in ("image_url", "input_image"):
+            image = item.get("image_url")
+            url = image.get("url") if isinstance(image, dict) else image
+            block = _data_url_to_image(url)
+            if block:
+                blocks.append(block)
+        else:
+            if "text" in item:
+                blocks.append({"type": "text", "text": str(item.get("text") or "")})
+    return blocks
+
+
+def _openai_to_anthropic(payload, model):
+    system_parts = []
+    out = []
+    for message in payload.get("messages") or []:
+        if not isinstance(message, dict):
+            continue
+        role = message.get("role")
+        if role == "system":
+            content = message.get("content")
+            if isinstance(content, str):
+                system_parts.append(content)
+            elif isinstance(content, list):
+                for block in content:
+                    if isinstance(block, dict) and block.get("type") == "text":
+                        system_parts.append(str(block.get("text") or ""))
+            continue
+        if role == "assistant":
+            blocks = _content_to_anthropic(message.get("content"))
+            for call in message.get("tool_calls") or []:
+                if not isinstance(call, dict):
+                    continue
+                fn = call.get("function") or {}
+                args = fn.get("arguments")
+                if isinstance(args, str):
+                    try:
+                        args = json.loads(args or "{}")
+                    except Exception:
+                        args = {"raw": args}
+                blocks.append({
+                    "type": "tool_use",
+                    "id": call.get("id") or "call_" + secrets.token_hex(4),
+                    "name": fn.get("name") or "tool",
+                    "input": args if isinstance(args, dict) else {},
+                })
+            if blocks:
+                out.append({"role": "assistant", "content": blocks})
+            continue
+        if role == "tool":
+            blocks = [{
+                "type": "tool_result",
+                "tool_use_id": message.get("tool_call_id") or "",
+                "content": message.get("content") if isinstance(message.get("content"), str) else json.dumps(message.get("content"), ensure_ascii=False),
+            }]
+            if out and out[-1].get("role") == "user":
+                out[-1]["content"].extend(blocks)
+            else:
+                out.append({"role": "user", "content": blocks})
+            continue
+        blocks = _content_to_anthropic(message.get("content"))
+        if blocks:
+            if out and out[-1].get("role") == "user":
+                out[-1]["content"].extend(blocks)
+            else:
+                out.append({"role": "user", "content": blocks})
+    if not out:
+        out = [{"role": "user", "content": [{"type": "text", "text": ""}]}]
+    body = {
+        "model": model,
+        "messages": out,
+        "stream": True,
+        "max_tokens": int(payload.get("max_tokens") or payload.get("max_completion_tokens") or 8192),
+    }
+    if system_parts:
+        body["system"] = "\n\n".join(system_parts)
+    if payload.get("temperature") is not None:
+        body["temperature"] = payload.get("temperature")
+    if payload.get("top_p") is not None:
+        body["top_p"] = payload.get("top_p")
+    if payload.get("stop") is not None:
+        stop = payload.get("stop")
+        body["stop_sequences"] = stop if isinstance(stop, list) else [stop]
+    tools = payload.get("tools")
+    if isinstance(tools, list) and tools:
+        mapped = []
+        for tool in tools:
+            if not isinstance(tool, dict):
+                continue
+            fn = tool.get("function") if tool.get("type") == "function" else tool
+            if not isinstance(fn, dict):
+                continue
+            mapped.append({
+                "name": fn.get("name") or "tool",
+                "description": fn.get("description") or "",
+                "input_schema": fn.get("parameters") or {"type": "object", "properties": {}},
+            })
+        if mapped:
+            body["tools"] = mapped
+    if str(model).startswith("MiniMax-M3.1"):
+        body["thinking"] = {"type": "adaptive"}
+    if payload.get("reasoning_effort"):
+        effort = payload.get("reasoning_effort")
+        if effort not in ("none", "on"):
+            body["output_config"] = {"effort": effort}
+    return body
+
+
+def _minimax_openai_response(account, payload, model):
+    body = _openai_to_anthropic(payload, model)
+    headers = {
+        "Authorization": "Bearer " + (account.get("token") or ""),
+        "Content-Type": "application/json",
+        "Accept": "text/event-stream",
+        "anthropic-version": "2023-06-01",
+        "User-Agent": USER_AGENT,
+    }
+    req = urllib.request.Request(
+        "https://agent.minimax.cn/mavis/api/v1/llm/v1/messages",
+        data=json.dumps(body).encode("utf-8"),
+        headers=headers,
+        method="POST",
+    )
+    return urllib.request.urlopen(req, timeout=600, context=ssl.create_default_context())
+
+
+def _minimax_stream_lines(response):
+    for event, data in _parse_sse(response):
+        if not data:
+            continue
+        try:
+            payload = json.loads(data)
+        except Exception:
+            continue
+        yield event, payload
+
+
+def _minimax_translate(response, model, want_usage=True):
+    cid = "chatcmpl-" + secrets.token_hex(8)
+    created = int(time.time())
+    yielded_role = False
+    tool_indexes = {}
+    finish = "stop"
+    usage = {}
+
+    def chunk(delta, finish_reason=None, usage_obj=None):
+        obj = {
+            "id": cid,
+            "object": "chat.completion.chunk",
+            "created": created,
+            "model": model,
+            "choices": [{"index": 0, "delta": delta, "finish_reason": finish_reason}],
+        }
+        if usage_obj is not None:
+            obj["usage"] = usage_obj
+        return _sse(obj)
+
+    for event, payload in _minimax_stream_lines(response):
+        if event == "message_start":
+            msg = payload.get("message") or {}
+            u = msg.get("usage") or {}
+            if isinstance(u, dict):
+                if u.get("input_tokens") is not None:
+                    usage["prompt_tokens"] = int(u.get("input_tokens") or 0)
+                if u.get("output_tokens") is not None:
+                    usage["completion_tokens"] = int(u.get("output_tokens") or 0)
+            if not yielded_role:
+                yielded_role = True
+                yield chunk({"role": "assistant"})
+        elif event == "content_block_start":
+            block = payload.get("content_block") or {}
+            idx = int(payload.get("index") or 0)
+            if block.get("type") == "tool_use":
+                tool_indexes[idx] = block.get("id") or ("call_" + secrets.token_hex(4))
+                yield chunk({"tool_calls": [{
+                    "index": idx,
+                    "id": tool_indexes[idx],
+                    "type": "function",
+                    "function": {"name": block.get("name") or "tool", "arguments": ""},
+                }]})
+        elif event == "content_block_delta":
+            delta = payload.get("delta") or {}
+            kind = delta.get("type")
+            if kind == "text_delta":
+                yield chunk({"content": delta.get("text") or ""})
+            elif kind == "thinking_delta":
+                yield chunk({"reasoning_content": delta.get("thinking") or ""})
+            elif kind == "input_json_delta":
+                idx = int(payload.get("index") or 0)
+                piece = delta.get("partial_json") or ""
+                if piece:
+                    yield chunk({"tool_calls": [{"index": idx, "function": {"arguments": piece}}]})
+        elif event == "message_delta":
+            delta = payload.get("delta") or {}
+            if delta.get("stop_reason"):
+                finish = "tool_calls" if tool_indexes else ("length" if delta.get("stop_reason") == "max_tokens" else "stop")
+            u = payload.get("usage") or {}
+            if isinstance(u, dict) and u.get("output_tokens") is not None:
+                usage["completion_tokens"] = int(u.get("output_tokens") or 0)
+        elif event == "message_stop":
+            break
+        elif event == "error":
+            err = payload.get("error") if isinstance(payload.get("error"), dict) else payload
+            yield chunk({"content": ""})
+            yield _sse(_openai_error_obj(err.get("message") if isinstance(err, dict) else str(err)))
+            yield b"data: [DONE]\n\n"
+            return
+    if tool_indexes:
+        finish = "tool_calls"
+    if usage:
+        usage.setdefault("total_tokens", int(usage.get("prompt_tokens", 0)) + int(usage.get("completion_tokens", 0)))
+    yield chunk({}, finish, usage if want_usage and usage else None)
+    yield b"data: [DONE]\n\n"
+
+
+def _minimax_collect(response, model):
+    text = []
+    reasoning = []
+    tool_calls = {}
+    usage = {}
+    finish = "stop"
+    for event, payload in _minimax_stream_lines(response):
+        if event == "message_start":
+            u = ((payload.get("message") or {}).get("usage") or {})
+            if isinstance(u, dict) and u.get("input_tokens") is not None:
+                usage["prompt_tokens"] = int(u.get("input_tokens") or 0)
+        elif event == "content_block_start":
+            block = payload.get("content_block") or {}
+            idx = int(payload.get("index") or 0)
+            if block.get("type") == "tool_use":
+                tool_calls[idx] = {
+                    "id": block.get("id") or ("call_" + secrets.token_hex(4)),
+                    "type": "function",
+                    "function": {"name": block.get("name") or "tool", "arguments": ""},
+                }
+        elif event == "content_block_delta":
+            delta = payload.get("delta") or {}
+            kind = delta.get("type")
+            if kind == "text_delta":
+                text.append(delta.get("text") or "")
+            elif kind == "thinking_delta":
+                reasoning.append(delta.get("thinking") or "")
+            elif kind == "input_json_delta":
+                idx = int(payload.get("index") or 0)
+                if idx in tool_calls:
+                    tool_calls[idx]["function"]["arguments"] += delta.get("partial_json") or ""
+                elif idx not in tool_calls:
+                    tool_calls[idx] = {"id": "call_" + secrets.token_hex(4), "type": "function", "function": {"name": "tool", "arguments": ""}}
+        elif event == "message_delta":
+            delta = payload.get("delta") or {}
+            if delta.get("stop_reason") == "max_tokens":
+                finish = "length"
+            elif delta.get("stop_reason") == "tool_use":
+                finish = "tool_calls"
+            u = payload.get("usage") or {}
+            if isinstance(u, dict) and u.get("output_tokens") is not None:
+                usage["completion_tokens"] = int(u.get("output_tokens") or 0)
+        elif event == "message_stop":
+            break
+    if tool_calls:
+        finish = "tool_calls"
+    if usage:
+        usage.setdefault("total_tokens", int(usage.get("prompt_tokens", 0)) + int(usage.get("completion_tokens", 0)))
+    msg = {"role": "assistant", "content": "".join(text)}
+    if reasoning:
+        msg["reasoning_content"] = "".join(reasoning)
+    if tool_calls:
+        msg["tool_calls"] = [tool_calls[k] for k in sorted(tool_calls)]
+    return {
+        "id": "chatcmpl-" + secrets.token_hex(8),
+        "object": "chat.completion",
+        "created": int(time.time()),
+        "model": model,
+        "choices": [{"index": 0, "message": msg, "finish_reason": finish}],
+        "usage": usage,
+    }
+
+
+def _minimax_refresh(account):
+    token = account.get("refreshToken")
+    if not token:
+        return False
+    body = urllib.parse.urlencode({
+        "grant_type": "refresh_token",
+        "refresh_token": token,
+        "client_id": "mcode-public",
+        "scope": "agent.default",
+        "audience": "agent-backend",
+    }).encode()
+    req = urllib.request.Request(
+        "https://account.minimax.cn/oauth2/token",
+        data=body,
+        headers={"Content-Type": "application/x-www-form-urlencoded", "Accept": "application/json", "User-Agent": USER_AGENT},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=30, context=ssl.create_default_context()) as resp:
+            data = _safe_json(resp) or {}
+    except Exception:
+        return False
+    access = data.get("access_token")
+    if not access:
+        return False
+    account["token"] = access
+    if data.get("refresh_token"):
+        account["refreshToken"] = data["refresh_token"]
+    if data.get("expires_in"):
+        account["expiresAt"] = int(time.time() * 1000) + int(data["expires_in"]) * 1000
+    save_channels()
+    return True
+
+
+# ---------------------------------------------------------------------------
+# TRAE ("tera")
+# ---------------------------------------------------------------------------
+
+def _to_solo_body(body, function_name=None):
+    out = dict(body)
+    out["stream"] = True
+    out["function"] = function_name or "solo_work_lite"
+    model = body.get("model")
+    if isinstance(model, str):
+        clean = model[:-5] if model.endswith("__dev") else model
+        out["model"] = clean
+        out["config_name"] = clean
+    if isinstance(out.get("tools"), list):
+        tools = []
+        for tool in out["tools"]:
+            if not isinstance(tool, dict) or tool.get("type") != "function":
+                tools.append(tool)
+                continue
+            fn = tool.get("function") or {}
+            params = fn.get("parameters")
+            next_fn = dict(fn)
+            next_fn["parameters"] = params if isinstance(params, str) else json.dumps(params or {})
+            next_tool = dict(tool)
+            next_tool["function"] = next_fn
+            tools.append(next_tool)
+        out["tools"] = tools
+    if isinstance(out.get("messages"), list):
+        msgs = []
+        for message in out["messages"]:
+            if not isinstance(message, dict):
+                continue
+            nxt = dict(message)
+            content = nxt.get("content")
+            if isinstance(content, str):
+                nxt["content"] = [{"type": "text", "text": content}]
+            elif isinstance(content, list):
+                blocks = []
+                for part in content:
+                    if isinstance(part, str):
+                        blocks.append({"type": "text", "text": part})
+                    elif isinstance(part, dict) and isinstance(part.get("type"), str):
+                        blocks.append(part)
+                    elif isinstance(part, dict):
+                        blocks.append({"type": "text", "text": json.dumps(part, ensure_ascii=False)})
+                nxt["content"] = blocks
+            elif isinstance(content, dict):
+                nxt["content"] = [content] if isinstance(content.get("type"), str) else [{"type": "text", "text": json.dumps(content, ensure_ascii=False)}]
+            if nxt.get("role") == "assistant":
+                tcs = nxt.get("tool_calls")
+                if isinstance(tcs, list) and tcs:
+                    calls = []
+                    for call in tcs:
+                        fn = call.get("function") if isinstance(call, dict) else {}
+                        fn = fn if isinstance(fn, dict) else {}
+                        if fn.get("name"):
+                            calls.append({"name": fn.get("name"), "arguments": fn.get("arguments")})
+                    if calls:
+                        nxt["function_call"] = calls
+                    nxt.pop("tool_calls", None)
+            msgs.append(nxt)
+        out["messages"] = msgs
+    return out
+
+
+def _trae_seeded_digits(length, seed, salt):
+    prefix = (salt + ":" + seed).encode("utf-8")
+    digits = []
+    counter = 0
+    while len(digits) < length:
+        digest = hashlib.sha256(prefix + counter.to_bytes(4, "big")).digest()
+        for byte in digest:
+            digits.append(str(byte % 10))
+            if len(digits) >= length:
+                break
+        counter += 1
+    return "".join(digits)
+
+
+def _trae_identity(account):
+    uid = str(account.get("uid") or "").strip()
+    if uid:
+        return uid
+    return str(account.get("name") or account.get("id") or account.get("token") or "trae")
+
+
+def _trae_headers(account, stream=False, referer=None):
+    token = account.get("token") or ""
+    uid = _trae_identity(account)
+    machine_id = str(account.get("machineId") or account.get("machine_id") or "").strip().lower()
+    if not (len(machine_id) == 64 and all(ch in "0123456789abcdef" for ch in machine_id)):
+        machine_id = hashlib.sha256(("trae-chat-machine:" + uid).encode("utf-8")).hexdigest()
+    device_id = str(account.get("deviceId") or account.get("device_id") or "").strip()
+    if not (len(device_id) == 15 and device_id.isdigit()):
+        device_id = _trae_seeded_digits(15, uid, "devid")
+    return {
+        "Content-Type": "application/json",
+        "Accept": "text/event-stream" if stream else "application/json",
+        "User-Agent": TRAE_USER_AGENT,
+        "Authorization": "Cloud-IDE-JWT " + token,
+        "X-Ide-Token": token,
+        "X-App-Id": TRAE_APP_ID,
+        "X-App-Version": TRAE_IDE_VERSION,
+        "App-Version": TRAE_IDE_VERSION,
+        "X-App-Version-Code": TRAE_IDE_VERSION_CODE,
+        "X-Ide-Version": TRAE_IDE_VERSION,
+        "X-Ide-Version-Code": TRAE_IDE_VERSION_CODE,
+        "X-Ide-Version-Type": "stable",
+        "Package-Type": TRAE_PACKAGE_TYPE,
+        "X-Bridge-Transport": "aha",
+        "X-Harness": "1",
+        "X-Agent-Host-Type": "0",
+        "X-Lgw-Req-Sdk-Type": "3",
+        "X-Lscbd-Aid": TRAE_LSCBD_AID,
+        "X-Lscbd-Platform": TRAE_LSCBD_PLATFORM,
+        "X-Device-Cpu": "Intel",
+        "X-Device-Type": "windows",
+        "X-OS-Version": "Windows 11",
+        "X-Device-Brand": "Default string",
+        "X-Machine-Id": machine_id,
+        "X-Device-Id": device_id,
+        "Request-Traffic-Type": "prod",
+        "X-Plugin-Channel": "icube-ai",
+        "X-User-Region": "CN",
+        "X-Request-ID": "req_" + str(uuid.uuid4()),
+        "Referer": referer or TRAE_CHAT_REFERER,
+        "Sec-Fetch-Dest": "empty",
+        "Sec-Fetch-Mode": "cors",
+        "Sec-Fetch-Site": "cross-site",
+    }
+
+
+def _trae_model_catalog(account):
+    token = account.get("token") or ""
+    if not token:
+        return []
+    req = urllib.request.Request(
+        TRAE_API + "/api/ide/v1/batch_get_detail_param",
+        data=json.dumps({"functions": TRAE_CHANNELS}).encode("utf-8"),
+        headers=_trae_headers(account, stream=False, referer="https://trae-api-cn.mchost.guru/api/ide/v1/batch_get_detail_param"),
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=10, context=ssl.create_default_context()) as resp:
+            payload = _safe_json(resp) or {}
+    except Exception:
+        return []
+    groups = payload.get("data") if isinstance(payload, dict) else []
+    if not isinstance(groups, list):
+        return []
+    out = {}
+    for group in groups:
+        if not isinstance(group, dict):
+            continue
+        fn = group.get("function")
+        rows = group.get("models") if isinstance(group.get("models"), list) else group.get("list") if isinstance(group.get("list"), list) else []
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            mid = row.get("id") or row.get("name")
+            if not mid:
+                continue
+            if row.get("usage") is not None and row.get("usage") != "chat_completion":
+                continue
+            if row.get("config_switch") is False or row.get("is_invisible_to_user") is True:
+                continue
+            context = row.get("context_window")
+            try:
+                context = int(context) if context else None
+            except Exception:
+                context = None
+            out[str(mid)] = {
+                "id": str(mid),
+                "name": str(row.get("display_name") or mid),
+                "contextWindow": min(context, 200000) if context else None,
+                "function": fn or "solo_work_lite",
+            }
+    return list(out.values())
+
+
+def _trae_refresh(account):
+    refresh_token = account.get("refreshToken")
+    if not refresh_token:
+        return False
+    body = json.dumps({
+        "ClientID": TRAE_CLIENT_ID,
+        "RefreshToken": refresh_token,
+        "ClientSecret": "-",
+        "UserID": "",
+    }).encode("utf-8")
+    req = urllib.request.Request(
+        TRAE_OAUTH + TRAE_OAUTH_EXCHANGE,
+        data=body,
+        headers={
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            "User-Agent": TRAE_USER_AGENT,
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=30, context=ssl.create_default_context()) as resp:
+            payload = _safe_json(resp) or {}
+    except Exception:
+        return False
+    result = payload.get("Result") or payload.get("result") or payload
+    if not isinstance(result, dict):
+        return False
+    token = result.get("Token") or result.get("token") or result.get("accessToken")
+    if not token:
+        return False
+    account["token"] = token
+    if result.get("RefreshToken") or result.get("refreshToken"):
+        account["refreshToken"] = result.get("RefreshToken") or result.get("refreshToken")
+    save_channels()
+    return True
+
+
+def _trae_openai_response(account, payload, model, function_name=None):
+    messages = []
+    for message in payload.get("messages") or []:
+        if isinstance(message, dict):
+            messages.append(message)
+    tokens = int(payload.get("max_tokens") or payload.get("max_completion_tokens") or 32000)
+    max_tokens = min(max(tokens, 1), 32000)
+    chat_body = {
+        "model": model,
+        "messages": messages,
+        "stream": True,
+        "max_tokens": max_tokens,
+        "context_window_size": 200000,
+        "prompt_max_tokens": 200000 - max_tokens,
+    }
+    for key in ("temperature", "top_p", "stop", "tools", "tool_choice", "reasoning_effort"):
+        if payload.get(key) is not None:
+            chat_body[key] = payload.get(key)
+    raw_channel = function_name or "solo_work_lite"
+    solo = _to_solo_body(chat_body, raw_channel)
+    raw_model = model if str(model).endswith("__dev") else str(model) + "__dev"
+    solo["model_name"] = raw_model
+    solo["config_source"] = 1
+    headers = _trae_headers(account, stream=True)
+    headers["X-App-Function"] = raw_channel
+    headers["X-Ide-Function"] = raw_channel
+    headers["X-Plugin-Channel"] = "desktop"
+    req = urllib.request.Request(
+        TRAE_API + "/api/ide/v2/llm_raw_chat",
+        data=json.dumps(solo).encode("utf-8"),
+        headers=headers,
+        method="POST",
+    )
+    return urllib.request.urlopen(req, timeout=600, context=ssl.create_default_context())
+
+
+def _trae_stream_response(resp, model):
+    cid = "chatcmpl-" + secrets.token_hex(8)
+    created = int(time.time())
+    saw_usage = False
+    seen_role = False
+    delivered = False
+    finish = "stop"
+
+    def chunk(delta, finish_reason=None, usage=None):
+        obj = {
+            "id": cid,
+            "object": "chat.completion.chunk",
+            "created": created,
+            "model": model,
+            "choices": [{"index": 0, "delta": delta, "finish_reason": finish_reason}],
+        }
+        if usage is not None:
+            obj["usage"] = usage
+        return _sse(obj)
+
+    for event, data in _parse_sse(resp):
+        if not data:
+            continue
+        try:
+            payload_obj = json.loads(data)
+        except Exception:
+            continue
+        if event == "error" or (isinstance(payload_obj, dict) and (payload_obj.get("error") not in (None, "") or payload_obj.get("code") is not None)):
+            err = payload_obj.get("error") if isinstance(payload_obj, dict) else payload_obj
+            msg = payload_obj.get("message") if isinstance(payload_obj, dict) else ""
+            if not msg and isinstance(err, dict):
+                msg = err.get("message")
+            if not msg:
+                msg = str(err or "")
+            code = str(payload_obj.get("code") or "") if isinstance(payload_obj, dict) else ""
+            if not delivered and event == "error":
+                # Let the outer request return a clean provider error before
+                # any bytes have been sent to the client.
+                if code == "4011" or "rate limit" in msg.lower() or "access_rejected" in msg.lower():
+                    raise ProviderError(429, msg or "TRAE rate limited", "rate")
+                raise ProviderError(200, msg or "TRAE in-band error")
+            yield _sse(_openai_error_obj(msg or "TRAE in-band error"))
+            yield b"data: [DONE]\n\n"
+            return
+        if event == "done":
+            if isinstance(payload_obj, dict) and payload_obj.get("finish_reason"):
+                finish = str(payload_obj["finish_reason"])
+            break
+        if event == "token_usage":
+            usage = payload_obj.get("usage") if isinstance(payload_obj, dict) and isinstance(payload_obj.get("usage"), dict) else payload_obj
+            if isinstance(usage, dict):
+                yield chunk({}, None, _openai_usage(usage))
+                saw_usage = True
+            continue
+        if not isinstance(payload_obj, dict):
+            continue
+        choice = (payload_obj.get("choices") or [{}])[0]
+        piece = choice.get("delta") if isinstance(choice, dict) else None
+        if piece is None and isinstance(payload_obj.get("delta"), dict):
+            piece = payload_obj["delta"]
+        if isinstance(piece, dict):
+            if not seen_role:
+                seen_role = True
+                delta = dict(piece)
+                delta["role"] = "assistant"
+                yield chunk(delta)
+            else:
+                yield chunk(piece)
+            if piece.get("content") or piece.get("reasoning_content") or piece.get("tool_calls"):
+                delivered = True
+        if isinstance(choice, dict) and choice.get("finish_reason"):
+            finish = str(choice["finish_reason"])
+        usage_obj = payload_obj.get("usage")
+        if isinstance(usage_obj, dict) and not saw_usage:
+            yield chunk({}, None, _openai_usage(usage_obj))
+            saw_usage = True
+    yield chunk({}, finish)
+    yield b"data: [DONE]\n\n"
+
+
+def _trae_collect_response(resp, model):
+    text = []
+    reasoning = []
+    tool_calls = {}
+    usage = {}
+    finish = "stop"
+    for event, data in _parse_sse(resp):
+        if not data:
+            continue
+        try:
+            obj = json.loads(data)
+        except Exception:
+            continue
+        if event == "error" or (isinstance(obj, dict) and (obj.get("error") not in (None, "") or obj.get("code") is not None)):
+            err = obj.get("error") if isinstance(obj, dict) else obj
+            msg = obj.get("message") if isinstance(obj, dict) else ""
+            if not msg and isinstance(err, dict):
+                msg = err.get("message")
+            if not msg:
+                msg = str(err or "")
+            code = str(obj.get("code") or "") if isinstance(obj, dict) else ""
+            if code == "4011" or "rate limit" in msg.lower() or "access_rejected" in msg.lower():
+                raise ProviderError(429, msg or "TRAE rate limited", "rate")
+            raise ProviderError(200, msg or "TRAE in-band error")
+        if event == "done":
+            if isinstance(obj, dict) and obj.get("finish_reason"):
+                finish = str(obj["finish_reason"])
+            break
+        if event == "token_usage":
+            usage_obj = obj.get("usage") if isinstance(obj, dict) and isinstance(obj.get("usage"), dict) else obj
+            if isinstance(usage_obj, dict):
+                usage = _openai_usage(usage_obj)
+            continue
+        if not isinstance(obj, dict):
+            continue
+        choice = (obj.get("choices") or [{}])[0]
+        piece = choice.get("delta") if isinstance(choice, dict) else None
+        if isinstance(piece, dict):
+            if piece.get("content"):
+                text.append(str(piece["content"]))
+            if piece.get("reasoning_content"):
+                reasoning.append(str(piece["reasoning_content"]))
+            for call in piece.get("tool_calls") or []:
+                if not isinstance(call, dict):
+                    continue
+                idx = int(call.get("index") or 0)
+                slot = tool_calls.setdefault(idx, {"id": "", "type": "function", "function": {"name": "", "arguments": ""}})
+                if call.get("id"):
+                    slot["id"] = call["id"]
+                fn = call.get("function") or {}
+                if fn.get("name"):
+                    slot["function"]["name"] = fn["name"]
+                if fn.get("arguments"):
+                    slot["function"]["arguments"] += str(fn["arguments"])
+        if isinstance(choice, dict) and choice.get("finish_reason"):
+            finish = str(choice["finish_reason"])
+        if isinstance(obj.get("usage"), dict) and not usage:
+            usage = _openai_usage(obj["usage"])
+    msg = {"role": "assistant", "content": "".join(text)}
+    if reasoning:
+        msg["reasoning_content"] = "".join(reasoning)
+    if tool_calls:
+        msg["tool_calls"] = [tool_calls[i] for i in sorted(tool_calls)]
+        finish = "tool_calls" if finish == "stop" else finish
+    return {
+        "id": "chatcmpl-" + secrets.token_hex(8),
+        "object": "chat.completion",
+        "created": int(time.time()),
+        "model": model,
+        "choices": [{"index": 0, "message": msg, "finish_reason": finish}],
+        "usage": usage,
+    }
+
+
+def _openai_usage(raw):
+    if not isinstance(raw, dict):
+        return {}
+    prompt = raw.get("prompt_tokens")
+    completion = raw.get("completion_tokens")
+    if prompt is None and raw.get("input_tokens") is not None:
+        prompt = raw.get("input_tokens")
+    if completion is None and raw.get("output_tokens") is not None:
+        completion = raw.get("output_tokens")
+    total = raw.get("total_tokens")
+    if total is None and (prompt is not None or completion is not None):
+        total = int(prompt or 0) + int(completion or 0)
+    out = {}
+    if prompt is not None:
+        out["prompt_tokens"] = int(prompt)
+    if completion is not None:
+        out["completion_tokens"] = int(completion)
+    if total is not None:
+        out["total_tokens"] = int(total)
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Provider results and selection
+# ---------------------------------------------------------------------------
+
+class ProviderError(Exception):
+    def __init__(self, status, body="", kind=""):
+        super().__init__(body or f"HTTP {status}")
+        self.status = int(status or 500)
+        self.body = body or ""
+        self.kind = kind
+
+
+class ProviderResult:
+    def __init__(self, status, content_type, body, account_name=""):
+        self.status = int(status)
+        self.content_type = content_type
+        self.body = body
+        self.account_name = account_name
+
+
+def _classify_status(status, body, provider):
+    if status in (401, 403):
+        return "auth"
+    if status == 402:
+        return "quota"
+    if status == 429:
+        return "rate"
+    if status >= 500:
+        return "server"
+    if status == 404:
+        return "client"
+    if status >= 400:
+        if "counter" in body.lower() or "quota" in body.lower():
+            return "quota"
+        return "client"
+    return ""
+
+
+def _iter_loomy_body(resp):
+    while True:
+        chunk = resp.read(8192)
+        if not chunk:
+            break
+        yield chunk
+
+
+def _to_bytes_json(obj):
+    return json.dumps(obj, ensure_ascii=False).encode("utf-8")
+
+
+def _chat_loomy(account, payload, model):
+    try:
+        resp = _loomy_openai_response(account, payload, model)
+    except urllib.error.HTTPError as exc:
+        body = _error_text(exc)
+        raise ProviderError(exc.code, body, _classify_status(exc.code, body, "loomy")) from exc
+    except Exception as exc:
+        raise ProviderError(502, str(exc), "server") from exc
+    # The response is already OpenAI-compatible.  The request handler owns
+    # the stream lifetime, so we return the response object directly.
+    return ProviderResult(200, resp.headers.get("content-type") or "application/json", resp, account.get("name") or "")
+
+
+def _chat_minimax(account, payload, model):
+    stream = bool(payload.get("stream"))
+    try:
+        resp = _minimax_openai_response(account, payload, model)
+    except urllib.error.HTTPError as exc:
+        body = _error_text(exc)
+        if exc.code in (401, 403):
+            if _minimax_refresh(account):
+                try:
+                    resp = _minimax_openai_response(account, payload, model)
+                except urllib.error.HTTPError as exc2:
+                    body2 = _error_text(exc2)
+                    raise ProviderError(exc2.code, body2, _classify_status(exc2.code, body2, "minimax")) from exc2
+                except Exception as exc2:
+                    raise ProviderError(502, str(exc2), "server") from exc2
+            else:
+                raise ProviderError(exc.code, body, "auth") from exc
+        else:
+            raise ProviderError(exc.code, body, _classify_status(exc.code, body, "minimax")) from exc
+    except Exception as exc:
+        raise ProviderError(502, str(exc), "server") from exc
+    if stream:
+        return ProviderResult(200, "text/event-stream", _minimax_translate(resp, model), account.get("name") or "")
+    try:
+        obj = _minimax_collect(resp, model)
+    except ProviderError:
+        raise
+    except Exception as exc:
+        raise ProviderError(502, str(exc), "server") from exc
+    return ProviderResult(200, "application/json", _to_bytes_json(obj), account.get("name") or "")
+
+
+def _trae_v3_account(account):
+    view = dict(account)
+    view["realm"] = "cn"
+    view["device_id"] = account.get("deviceId") or account.get("device_id") or ""
+    view["machine_id"] = account.get("machineId") or account.get("machine_id") or ""
+    return view
+
+
+def _trae_v3_open(account, payload, model):
+    view = _trae_v3_account(account)
+    body = trae_v3.build_task_body(view, payload, model)
+    names = list(body.get("available_tool_list") or [])
+    existing = set(names)
+    i = 0
+    while len(names) < 16:
+        name = "client_tool_%d" % i
+        i += 1
+        if name not in existing:
+            names.append(name)
+    body["available_tool_list"] = names
+    data = json.dumps(body, ensure_ascii=False).encode("utf-8")
+    enc = trae_v3.encrypt_payload(data)
+    headers = trae_v3.build_headers(view, enc["request_pin"], enc["requested_at"])
+    headers["X-Helios"] = "1:abc:def"
+    headers["X-Medusa"] = "mabc"
+    url = trae_v3._origin(view, None) + trae_v3.TASK_PATH
+    req = urllib.request.Request(
+        url,
+        data=enc["body"].encode("ascii"),
+        headers=headers,
+        method="POST",
+    )
+    return urllib.request.urlopen(req, timeout=600, context=ssl.create_default_context())
+
+
+def _trae_v3_stream(resp, model):
+    cid = "chatcmpl-" + secrets.token_hex(8)
+    created = int(time.time())
+    seen_role = False
+    finish = "stop"
+    usage_sent = False
+
+    def chunk(delta, finish_reason=None, usage=None):
+        obj = {
+            "id": cid,
+            "object": "chat.completion.chunk",
+            "created": created,
+            "model": model,
+            "choices": [{"index": 0, "delta": delta, "finish_reason": finish_reason}],
+        }
+        if usage is not None:
+            obj["usage"] = usage
+        return _sse(obj)
+
+    try:
+        for delta, reason, counts in trae_v3.iter_deltas(resp):
+            if delta:
+                if not seen_role:
+                    seen_role = True
+                    first = dict(delta)
+                    first["role"] = "assistant"
+                    yield chunk(first)
+                else:
+                    yield chunk(delta)
+            if counts and not usage_sent:
+                yield chunk({}, None, _openai_usage(counts))
+                usage_sent = True
+            if reason:
+                finish = str(reason)
+    except trae_v3.AgentV3RemoteError as exc:
+        msg = getattr(exc, "message", None) or str(exc)
+        yield _sse(_openai_error_obj(msg))
+        yield b"data: [DONE]\n\n"
+        return
+    except trae_v3.AgentV3EmptyResponse as exc:
+        yield _sse(_openai_error_obj(str(exc) or "TRAE returned an empty response"))
+        yield b"data: [DONE]\n\n"
+        return
+    yield chunk({}, finish)
+    yield b"data: [DONE]\n\n"
+
+
+def _trae_v3_collect_response(resp, model):
+    try:
+        result = trae_v3.collect_chat(resp)
+    except trae_v3.AgentV3RemoteError as exc:
+        msg = getattr(exc, "message", None) or str(exc)
+        raise ProviderError(429 if str(getattr(exc, "code", "")) == "4011" else 502, msg, "rate") from exc
+    except trae_v3.AgentV3EmptyResponse as exc:
+        raise ProviderError(502, str(exc) or "TRAE returned an empty response", "server") from exc
+    msg = {"role": "assistant", "content": result.get("content") or ""}
+    if result.get("reasoning"):
+        msg["reasoning_content"] = result["reasoning"]
+    if result.get("tool_calls"):
+        msg["tool_calls"] = result["tool_calls"]
+    finish = result.get("finish_reason") or "stop"
+    if msg.get("tool_calls") and finish == "stop":
+        finish = "tool_calls"
+    obj = {
+        "id": "chatcmpl-" + secrets.token_hex(8),
+        "object": "chat.completion",
+        "created": int(time.time()),
+        "model": model,
+        "choices": [{"index": 0, "message": msg, "finish_reason": finish}],
+    }
+    usage = result.get("usage")
+    if isinstance(usage, dict) and usage:
+        obj["usage"] = _openai_usage(usage)
+    return obj
+
+
+def _chat_trae(account, payload, model, function_name=None):
+    stream = bool(payload.get("stream"))
+    try:
+        resp = _trae_v3_open(account, payload, model)
+    except urllib.error.HTTPError as exc:
+        body = _error_text(exc)
+        status = 429 if "4011" in body or "access_rejected" in body else exc.code
+        raise ProviderError(status, body, _classify_status(status, body, "trae")) from exc
+    except trae_v3.AgentV3Error as exc:
+        raise ProviderError(400, str(exc), "client") from exc
+    except Exception as exc:
+        raise ProviderError(502, str(exc), "server") from exc
+    if stream:
+        return ProviderResult(200, "text/event-stream", _trae_v3_stream(resp, model), account.get("name") or "")
+    try:
+        obj = _trae_v3_collect_response(resp, model)
+        return ProviderResult(200, "application/json", _to_bytes_json(obj), account.get("name") or "")
+    except ProviderError:
+        raise
+    except Exception as exc:
+        raise ProviderError(502, str(exc), "server") from exc
+
+
+def _get_model_entry(provider, model):
+    for item in FALLBACK_MODELS.get(provider, []):
+        if item.get("id") == model:
+            return item
+    for item in _model_cache.get(provider, {}).get("items", []):
+        raw = item.get("raw_id") or item.get("id")
+        if raw == model:
+            return item
+    return None
+
+
+def _stale_model_entry(provider, model):
+    return _get_model_entry(provider, model) or {}
+
+
+def forward(provider, payload, model=None):
+    """Run a chat completion against a new provider.
+
+    Returns a ProviderResult.  The caller must iterate ``result.body`` when it
+    is a generator or an upstream response object.
+    """
+    if provider not in PROVIDER_META:
+        raise ProviderError(400, f"unknown provider {provider}", "client")
+    original_model = model or payload.get("model") or ""
+    if original_model.startswith(provider + "/"):
+        model = original_model[len(provider) + 1:]
+    else:
+        model = original_model
+    cfg = channel_cfg(provider)
+    if not cfg.get("enabled", True):
+        raise ProviderError(503, f"channel {provider} is disabled", "client")
+    tried = set()
+    last_error = None
+    for _ in range(max(1, len(cfg.get("accounts") or []))):
+        account = select_account(provider, model, tried)
+        if not account:
+            break
+        tried.add(account.get("id"))
+        try:
+            if provider == "loomy":
+                result = _chat_loomy(account, payload, model)
+            elif provider == "minimax":
+                result = _chat_minimax(account, payload, model)
+            elif provider == "trae":
+                entry = _get_model_entry("trae", model)
+                result = _chat_trae(account, payload, model, entry.get("function") if isinstance(entry, dict) else None)
+            else:
+                raise ProviderError(400, "unsupported provider", "client")
+        except ProviderError as exc:
+            last_error = exc
+            if exc.kind in ("auth", "quota", "rate", "server"):
+                _mark_failure(account, exc.body, model, exc.kind, 0)
+                continue
+            raise
+        _mark_success(account)
+        return result
+    if last_error is not None:
+        raise last_error
+    raise ProviderError(503, f"No available account for {provider}", "quota")
+
+
+# ---------------------------------------------------------------------------
+# Model catalog
+# ---------------------------------------------------------------------------
+
+def _cache_slots(provider):
+    slot = _model_cache.setdefault(provider, {})
+    return slot
+
+
+def _set_cache(provider, items):
+    slot = _cache_slots(provider)
+    slot["at"] = time.time()
+    slot["items"] = items
+
+
+def _get_cache(provider, ttl=_model_cache_ttl):
+    slot = _cache_slots(provider)
+    if slot.get("items") and time.time() - slot.get("at", 0) < ttl:
+        return slot["items"]
+    return None
+
+
+def _first_account(provider):
+    cfg = channel_cfg(provider)
+    for account in cfg.get("accounts", []):
+        if account.get("enabled", True) and account.get("token"):
+            return account
+    return None
+
+
+def fetch_remote_models(provider):
+    account = _first_account(provider)
+    if not account:
+        return []
+    if provider == "loomy":
+        try:
+            return _loomy_list_models(account)
+        except Exception:
+            return []
+    if provider == "minimax":
+        token = account.get("token") or ""
+        req = urllib.request.Request(
+            "https://agent.minimax.cn/mavis/api/v1/models?region=cn&buildEnv=prod",
+            headers={"Authorization": "Bearer " + token, "Accept": "application/json", "User-Agent": USER_AGENT},
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=10, context=ssl.create_default_context()) as resp:
+                payload = _safe_json(resp) or {}
+        except Exception:
+            return []
+        rows = payload.get("data") if isinstance(payload, dict) else payload
+        if isinstance(rows, dict):
+            rows = rows.get("models") or rows.get("data") or []
+        if not isinstance(rows, list):
+            return []
+        out = []
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            mid = row.get("id") or row.get("model")
+            if not mid:
+                continue
+            limit = row.get("limit") if isinstance(row.get("limit"), dict) else {}
+            ctx = row.get("context_window") or row.get("contextWindow") or limit.get("context")
+            try:
+                ctx = int(ctx) if ctx else None
+            except Exception:
+                ctx = None
+            out.append({"id": str(mid), "name": str(row.get("name") or mid), "contextWindow": ctx, "maxTokens": row.get("max_tokens")})
+        return out
+    if provider == "trae":
+        return _trae_model_catalog(account)
+    return []
+
+
+def provider_models(provider, fetch=False):
+    if fetch:
+        cached = _get_cache(provider)
+        if cached is not None:
+            return cached
+        rows = fetch_remote_models(provider)
+        if not rows:
+            rows = FALLBACK_MODELS.get(provider, [])
+        _set_cache(provider, rows)
+        return rows
+    slot = _model_cache.get(provider) or {}
+    return slot.get("items") or FALLBACK_MODELS.get(provider, [])
+
+
+def model_count(provider):
+    items = provider_models(provider, fetch=False)
+    return len(items)
+
+
+def build_models(include_unconnected=False):
+    out = []
+    for provider in ("loomy", "minimax", "trae"):
+        cfg = channel_cfg(provider)
+        if not cfg.get("enabled", True):
+            continue
+        has_account = any(a.get("enabled", True) and a.get("token") for a in cfg.get("accounts") or [])
+        if not include_unconnected and not has_account:
+            continue
+        items = provider_models(provider, fetch=False)
+        for item in items:
+            raw = item.get("id")
+            if not raw:
+                continue
+            entry = {
+                "id": f"{provider}/{raw}",
+                "object": "model",
+                "owned_by": PROVIDER_META[provider]["name"],
+                "provider": provider,
+                "raw_id": raw,
+                "name": item.get("name") or raw,
+            }
+            if item.get("contextWindow"):
+                entry["context_length"] = int(item["contextWindow"])
+            if item.get("maxTokens"):
+                entry["max_output_tokens"] = int(item["maxTokens"])
+            out.append(entry)
+    return out
+
+
+def channel_summaries():
+    out = []
+    for provider, meta in PROVIDER_META.items():
+        cfg = channel_cfg(provider)
+        accounts = cfg.get("accounts") or []
+        connected = sum(1 for a in accounts if a.get("enabled", True) and a.get("token"))
+        model_items = provider_models(provider, fetch=False)
+        out.append({
+            "id": provider,
+            "name": meta["name"],
+            "vendor": meta["vendor"],
+            "tagline": meta["tagline"],
+            "icon": meta["icon"],
+            "color": meta["color"],
+            "loginHint": meta["loginHint"],
+            "enabled": bool(cfg.get("enabled", True)),
+            "connected": connected > 0,
+            "accounts": len(accounts),
+            "connectedAccounts": connected,
+            "models": len(model_items),
+            "modelsTotal": len(model_items),
+            "rotation": cfg.get("rotation") or "priority",
+        })
+    return out
+
+
+# ---------------------------------------------------------------------------
+# MiniMax device-code login (OAuth 2.0 device authorization + PKCE)
+# ---------------------------------------------------------------------------
+
+def _b64url(data):
+    return base64.urlsafe_b64encode(data).decode("ascii").rstrip("=")
+
+
+def _minimax_device_login_worker(pending):
+    provider = "minimax"
+    deadline = time.time() + pending.get("expiresInSec", 600)
+    interval = max(1, pending.get("intervalSec", 5))
+    try:
+        while time.time() < deadline:
+            time.sleep(interval)
+            if pending.get("cancelled"):
+                return
+            body = urllib.parse.urlencode({
+                "grant_type": "urn:ietf:params:oauth:grant-type:device_code",
+                **({"user_code": pending["userCode"]} if pending.get("pollByUserCode") else {"device_code": pending["deviceCode"]}),
+                "client_id": "mcode-public",
+                "code_verifier": pending["codeVerifier"],
+            }).encode()
+            req = urllib.request.Request(
+                "https://account.minimax.cn/oauth2/token",
+                data=body,
+                headers={"Content-Type": "application/x-www-form-urlencoded", "Accept": "application/json", "User-Agent": USER_AGENT},
+                method="POST",
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=30, context=ssl.create_default_context()) as resp:
+                    payload = _safe_json(resp) or {}
+            except urllib.error.HTTPError as exc:
+                payload = _safe_json(exc) or {}
+                if payload.get("error") == "authorization_pending":
+                    continue
+                if payload.get("error") in ("slow_down", "authorization_pending"):
+                    interval += 1
+                    continue
+                pending["error"] = payload.get("error_description") or payload.get("error") or str(exc)
+                pending["state"] = "error"
+                return
+            except Exception as exc:
+                pending["error"] = str(exc)
+                continue
+            if payload.get("status") == "pending" or payload.get("error") == "authorization_pending":
+                continue
+            if payload.get("access_token"):
+                account = add_account(provider, payload["access_token"], "", payload.get("refresh_token") or "", {
+                    "expiresAt": int(time.time() * 1000) + int(payload.get("expires_in") or 0) * 1000,
+                    "scope": payload.get("scope") or "",
+                })
+                pending["state"] = "done"
+                pending["account"] = account
+                pending["accessToken"] = False
+                return
+            if payload.get("error"):
+                pending["error"] = payload.get("error_description") or payload["error"]
+                pending["state"] = "error"
+                return
+        pending["error"] = "设备码已过期，请重新登录"
+        pending["state"] = "error"
+    except Exception as exc:
+        pending["error"] = str(exc)
+        pending["state"] = "error"
+
+
+def start_minimax_device_login():
+    verifier = _b64url(secrets.token_bytes(32))
+    challenge = _b64url(hashlib.sha256(verifier.encode("ascii")).digest())
+    body = urllib.parse.urlencode({
+        "client_id": "mcode-public",
+        "scope": "agent.default",
+        "audience": "agent-backend",
+        "code_challenge": challenge,
+        "code_challenge_method": "S256",
+    }).encode()
+    req = urllib.request.Request(
+        "https://account.minimax.cn/oauth2/device/code",
+        data=body,
+        headers={"Content-Type": "application/x-www-form-urlencoded", "Accept": "application/json", "User-Agent": USER_AGENT},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=30, context=ssl.create_default_context()) as resp:
+        data = _safe_json(resp) or {}
+    device_code = data.get("device_code")
+    user_code = data.get("user_code")
+    verify_uri = data.get("verification_uri_complete") or data.get("verification_uri") or data.get("verification_url")
+    if not user_code or not verify_uri:
+        raise ProviderError(502, "MiniMax 设备码响应缺少 user_code 或 verification_uri", "server")
+    pending = {
+        "state": "pending",
+        "deviceCode": device_code or user_code,
+        "userCode": user_code,
+        "pollByUserCode": not bool(device_code),
+        "codeVerifier": verifier,
+        "verificationUri": verify_uri,
+        "expiresInSec": int(data.get("expires_in") or 600),
+        "intervalSec": int(data.get("interval") or 5),
+        "startedAt": int(time.time() * 1000),
+    }
+    with _pending_lock:
+        _pending_login["minimax"] = pending
+    threading.Thread(target=_minimax_device_login_worker, args=(pending,), daemon=True).start()
+    return {
+        "provider": "minimax",
+        "state": "pending",
+        "userCode": user_code,
+        "verificationUri": verify_uri,
+        "expiresInSec": pending["expiresInSec"],
+    }
+
+
+def login_status(provider):
+    with _pending_lock:
+        pending = _pending_login.get(provider)
+    if pending is None:
+        return {"state": "idle"}
+    out = {k: v for k, v in pending.items() if k not in ("codeVerifier", "deviceCode", "accessToken")}
+    if pending.get("state") == "done":
+        out.pop("account", None)
+        out["account"] = pending.get("account")
+    return out

@@ -1,0 +1,12 @@
+# dsh-muxone
+
+DeepSeek Harness 插件：在设置页注册「MuxOne 模型管理」入口，按渠道卡片展示 MuxOne 统一网关的四个独立渠道。
+
+- TRAE (MuxOne)
+- Loomy (MuxOne)
+- MiniMax Code (MuxOne)
+- 曙光 (MuxOne)
+
+每个渠道卡片显示连接状态、账号数、模型数、轮换策略和渠道启停开关；点击「管理」打开 MuxOne 控制台。
+
+插件默认读取本机网关 `http://127.0.0.1:8792`，通过 `/api/dsh-muxone/channels` 代理 `/api/channels`，因此不受跨域限制。

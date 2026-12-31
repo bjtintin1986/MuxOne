@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MuxOne 统一网关</title>
+<style>
+:root{--bg:#f5f7fb;--card:#fff;--line:#e5e7eb;--text:#111827;--muted:#6b7280;--green:#16a34a;--shadow:0 10px 30px rgba(15,23,42,.08)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif}
+header{background:#0f172a;color:#fff;padding:22px 28px}
+header h1{margin:0;font-size:20px}
+header p{margin:4px 0 0;color:#94a3b8;font-size:12px}
+main{max-width:1080px;margin:24px auto;padding:0 20px}
+.toolbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+.toolbar button{border:1px solid var(--line);background:#fff;border-radius:8px;padding:7px 12px;cursor:pointer}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;box-shadow:var(--shadow);border-left:4px solid var(--c,#64748b);display:flex;flex-direction:column;gap:10px}
+.top{display:flex;align-items:center;gap:10px;justify-content:space-between}
+.id{display:flex;align-items:center;gap:10px}
+.icon{width:36px;height:36px;border-radius:9px;background:var(--c,#64748b);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12px}
+.name{font-weight:650}
+.vendor{font-size:12px;color:var(--muted)}
+.state{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px}
+.dot{width:8px;height:8px;border-radius:50%;background:#9ca3af}
+.dot.on{background:var(--green)}
+.meta{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
+.meta strong{color:var(--text)}
+.manage{border:0;border-radius:8px;background:#111827;color:#fff;padding:7px 12px;cursor:pointer}
+.manage.secondary{background:#fff;color:#111827;border:1px solid var(--line)}
+.hidden{display:none}
+.panel{margin-top:18px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px;box-shadow:var(--shadow)}
+.panel h2{margin:0 0 10px;font-size:16px}
+.accounts{display:flex;flex-direction:column;gap:8px;margin:10px 0}
+.account{display:flex;align-items:center;justify-content:space-between;gap:10px;border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+.account small{display:block;color:var(--muted)}
+.form{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.form input{flex:1;min-width:180px;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:inherit}
+.form button{border:0;border-radius:8px;background:#2563eb;color:#fff;padding:8px 14px;cursor:pointer}
+.form button:disabled{opacity:.5;cursor:default}
+.status{font-size:12px;color:var(--muted);min-height:20px}
+.error{color:#dc2626}
+</style>
+</head>
+<body>
+<header>
+  <h1>MuxOne 统一网关</h1>
+  <p>独立多渠道路由 · TRAE · Loomy · MiniMax Code · SCNet（曙光）</p>
+</header>
+<main>
+  <div class="toolbar">
+    <div class="status" id="status">正在读取渠道状态…</div>
+    <button onclick="loadChannels()">刷新</button>
+  </div>
+  <div class="cards" id="cards"></div>
+  <div class="panel hidden" id="panel">
+    <h2 id="panelTitle"></h2>
+    <div class="accounts" id="accounts"></div>
+    <div class="form">
+      <input id="tokenInput" placeholder="粘贴 API Key / access token" autocomplete="off">
+      <input id="nameInput" placeholder="账号名称（可选）">
+      <button id="addBtn" onclick="addAccount()">添加账号</button>
+    </div>
+    <p class="status" id="panelStatus"></p>
+  </div>
+</main>
+<script>
+let channels = [];
+let selected = null;
+const fmt = (v) => (v === undefined || v === null ? '-' : v);
+async function api(url, opts) {
+  const res = await fetch(url, opts);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error ? (typeof data.error === 'string' ? data.error : data.error.message) : `HTTP ${res.status}`);
+  return data;
+}
+function cardHtml(ch) {
+  const on = ch.connected;
+  return `<div class="card" style="--c:${ch.color || '#64748b'}">
+    <div class="top">
+      <div class="id"><div class="icon">${ch.icon || 'MX'}</div><div><div class="name">${ch.name}</div><div class="vendor">${ch.vendor || ''}</div></div></div>
+      <div class="state"><span class="dot ${on ? 'on' : ''}"></span>${on ? '已连接' : '未连接'}</div>
+    </div>
+    <div class="meta"><span>账号 <strong>${fmt(ch.connectedAccounts)}/${fmt(ch.accounts)}</strong></span><span>模型 <strong>${fmt(ch.models)}/${fmt(ch.modelsTotal)}</strong></span><span>${ch.rotation || ''}</span></div>
+    <div class="meta">${ch.tagline || ''}</div>
+    <div style="display:flex;gap:8px;align-items:center;justify-content:flex-end">
+      <button class="manage secondary" onclick="toggleChannel('${ch.id}',${!(ch.enabled !== false)})">${ch.enabled !== false ? '停用渠道' : '启用渠道'}</button>
+      <button class="manage" onclick="manage('${ch.id}')">管理</button>
+    </div>
+  </div>`;
+}
+function render() {
+  document.getElementById('cards').innerHTML = channels.map(cardHtml).join('');
+}
+async function loadChannels() {
+  const status = document.getElementById('status');
+  try {
+    const data = await api('/api/channels');
+    channels = data.channels || [];
+    render();
+    status.textContent = `已加载 ${channels.length} 个独立渠道`;
+  } catch (e) {
+    status.innerHTML = `<span class="error">读取失败：${e.message}</span>`;
+  }
+}
+async function toggleChannel(id, enable) {
+  try {
+    await api('/api/channels/settings', {method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({provider:id,enabled:enable})});
+    await loadChannels();
+    if (selected === id) await manage(id, true);
+  } catch(e) { alert('切换失败：' + e.message); }
+}
+async function manage(id, quiet) {
+  selected = id;
+  const panel = document.getElementById('panel');
+  panel.classList.remove('hidden');
+  const ch = channels.find((c) => c.id === id) || {};
+  document.getElementById('panelTitle').textContent = `${ch.name || id} 账号管理`;
+  document.getElementById('tokenInput').placeholder = id === 'scnet' ? '粘贴 SCNet API Key' : '粘贴 access token';
+  document.getElementById('panelStatus').textContent = '';
+  try {
+    const data = await api('/api/channels/accounts?provider=' + encodeURIComponent(id));
+    const list = data.accounts || [];
+    document.getElementById('accounts').innerHTML = list.length ? list.map((a) => `<div class="account"><div><strong>${a.name || a.id}</strong><small>${a.apiKey || a.tokenPreview || '••••••'}</small></div><button class="manage secondary" onclick="removeAccount('${id}','${a.id}')">删除</button></div>`).join('') : `<div class="meta">还没有账号，请在下方添加。</div>`;
+  } catch (e) {
+    document.getElementById('panelStatus').innerHTML = `<span class="error">${e.message}</span>`;
+  }
+  if (!quiet) panel.scrollIntoView({behavior:'smooth', block:'nearest'});
+}
+async function addAccount() {
+  const token = document.getElementById('tokenInput').value.trim();
+  const name = document.getElementById('nameInput').value.trim();
+  if (!token) { document.getElementById('panelStatus').textContent = '请先粘贴 Key / token'; return; }
+  document.getElementById('addBtn').disabled = true;
+  try {
+    await api('/api/channels/accounts', {method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({provider:selected,action:'add',token,name})});
+    document.getElementById('tokenInput').value = '';
+    document.getElementById('nameInput').value = '';
+    await loadChannels();
+    await manage(selected, true);
+    document.getElementById('panelStatus').textContent = '已添加';
+  } catch (e) {
+    document.getElementById('panelStatus').innerHTML = `<span class="error">${e.message}</span>`;
+  } finally {
+    document.getElementById('addBtn').disabled = false;
+  }
+}
+async function removeAccount(provider, id) {
+  if (!confirm('删除这个账号？')) return;
+  try {
+    await api('/api/channels/accounts', {method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({provider,action:'remove',id})});
+    await loadChannels();
+    await manage(provider, true);
+  } catch (e) { alert('删除失败：' + e.message); }
+}
+loadChannels();
+</script>
+</body>
+</html>

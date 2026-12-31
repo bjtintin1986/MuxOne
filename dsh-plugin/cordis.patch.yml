@@ -1,0 +1,5 @@
+# dsh-muxone · MuxOne 统一网关设置插件
+# 模型分组由 llm-pi-ai providers 提供；本插件只注册设置页「MuxOne 模型管理」入口。
+- insert:
+    - id: dsh-muxone
+      name: dsh-muxone

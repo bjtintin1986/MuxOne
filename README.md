@@ -1,0 +1,41 @@
+# MuxOne
+
+MuxOne 是一个独立的多渠道路由网关：对外提供 OpenAI 兼容的 `/v1/models` 与 `/v1/chat/completions`，内部按渠道拆分账号、模型和调用路径。
+
+支持四个彼此独立的渠道：
+
+- **TRAE**（字节）— `trae/*`
+- **Loomy**（讯飞）— `loomy/*`
+- **MiniMax Code** — `minimax/*`
+- **SCNet（曙光）** — `scnet/*`
+
+> MuxOne 是独立项目，不依赖 scnet2api-hub 或 dsh-scnet-gateway 的进程、文件或后端。SCNet 渠道在 MuxOne 内通过 `api.scnet.cn` 官方接口独立实现。
+
+## 启动
+
+```bash
+python muxone_server.py --port 8792
+```
+
+默认监听 `127.0.0.1:8792`，只服务本机。打开 `http://127.0.0.1:8792/` 进入控制台，按渠道添加账号或 API Key。
+
+## API
+
+- `GET /v1/models` — 所有渠道模型，带渠道前缀
+- `POST /v1/chat/completions` — 模型名以 `trae/`、`loomy/`、`minimax/`、`scnet/` 开头即可路由
+- `GET /api/channels` — 渠道概览
+- `POST /api/channels/accounts` — 按渠道添加 / 删除账号
+- `POST /api/channels/settings` — 启停渠道
+
+## DeepSeek Harness
+
+`dsh-plugin/` 提供了 DSH 设置页插件。安装后在设置列表出现 **MuxOne 模型管理**，每个渠道独立成卡片。`llm-pi-ai` 中每个渠道分别是独立 provider：
+
+- `TRAE (MuxOne)` → `http://127.0.0.1:8792/v1`
+- `Loomy (MuxOne)` → `http://127.0.0.1:8792/v1`
+- `MiniMax Code (MuxOne)` → `http://127.0.0.1:8792/v1`
+- `曙光 (MuxOne)` → `http://127.0.0.1:8792/v1`
+
+## 许可
+
+MuxOne 采用三重许可：GPL-3.0-or-later、Apache-2.0 或 MIT，任选其一。

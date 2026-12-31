@@ -1,0 +1,16 @@
+MuxOne (scnet2api-hub) is triple-licensed. You may use, copy, modify, and
+distribute this software under the terms of any one of the following licenses,
+at your option:
+
+1. GNU General Public License v3.0 or later (GPL-3.0-or-later)
+2. Apache License, Version 2.0
+3. MIT License
+
+Copyright (c) 2026 tintin1986
+
+Full license texts:
+- LICENSE-GPL-3.0
+- LICENSE-APACHE-2.0
+- LICENSE-MIT
+
+SPDX-License-Identifier: GPL-3.0-or-later OR Apache-2.0 OR MIT

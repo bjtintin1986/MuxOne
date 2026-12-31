@@ -1,7 +1,7 @@
 {
-  "version": "1.4.5",
+  "version": "1.4.6",
   "channel": "release",
-  "notes": "MuxOne 1.4.5: live model catalogs for Loomy and MiniMax Code, plus working one-click daily claims for MiniMax and TRAE.",
+  "notes": "MuxOne 1.4.6: one-click daily SCNet free-token claim using the bound platform session, alongside MiniMax and TRAE claims.",
   "files": [
     "muxone_server.py",
     "muxone_providers.py",

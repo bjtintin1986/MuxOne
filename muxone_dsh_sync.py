@@ -10,6 +10,8 @@ PROVIDER_DISPLAY = {
     "minimax": "MiniMax Code (MuxOne)",
     "scnet": "曙光 (MuxOne)",
     "dumate": "DuMate (MuxOne)",
+    "teleagent": "TeleAgent (MuxOne)",
+    "freebuff": "Freebuff (MuxOne)",
 }
 
 DEFAULT_LIMITS = {
@@ -18,6 +20,8 @@ DEFAULT_LIMITS = {
     "minimax": (200000, 32768),
     "scnet": (1000000, 131072),
     "dumate": (192000, 128000),
+    "teleagent": (400000, 65536),
+    "freebuff": (128000, 32768),
 }
 
 
@@ -76,6 +80,67 @@ def _replace_provider_models(lines, display_name, models, provider):
     return lines[:models_index] + replacement + lines[end:], True
 
 
+def _render_models(indent, models, provider):
+    context, max_tokens = DEFAULT_LIMITS.get(provider, (200000, 32768))
+    out = [indent + "models:"]
+    for item in models:
+        model_id = item.get("id") or item.get("raw_id")
+        if not model_id:
+            continue
+        name = item.get("name") or model_id
+        out.append(indent + "  - id: " + _quote(model_id))
+        out.append(indent + "    name: " + _quote(name))
+        out.append(indent + "    contextWindow: %d" % int(item.get("contextWindow") or item.get("context_length") or context))
+        out.append(indent + "    maxTokens: %d" % int(item.get("maxTokens") or item.get("max_output_tokens") or max_tokens))
+    return out
+
+
+def _insert_provider_block(lines, provider, display_name, models):
+    key = "muxone-" + provider
+    for line in lines:
+        if line.strip().startswith(key + ":") or (display_name in line and "displayName:" in line):
+            return lines, False
+    providers_index = None
+    for index, line in enumerate(lines):
+        if line.strip() == "providers:":
+            providers_index = index
+            break
+    if providers_index is None:
+        return lines, False
+    provider_indent = None
+    for line in lines[providers_index + 1:]:
+        if not line.strip():
+            continue
+        indent = len(line) - len(line.lstrip())
+        if indent > len(lines[providers_index]) - len(lines[providers_index].lstrip()):
+            provider_indent = " " * indent
+            break
+    if provider_indent is None:
+        provider_indent = " " * (len(lines[providers_index]) - len(lines[providers_index].lstrip()) + 2)
+    end = len(lines)
+    base_indent = len(provider_indent)
+    for index in range(providers_index + 1, len(lines)):
+        stripped = lines[index].strip()
+        if not stripped:
+            continue
+        indent = len(lines[index]) - len(lines[index].lstrip())
+        if indent <= base_indent - 2 and stripped != "providers:":
+            end = index
+            break
+    block = [
+        provider_indent + key + ":",
+        provider_indent + "  displayName: " + display_name,
+        provider_indent + "  apiKeyEnv: MUXONE_API_KEY",
+        provider_indent + "  api: openai-completions",
+        provider_indent + "  baseURL: http://127.0.0.1:8792/v1",
+        provider_indent + "  compat:",
+        provider_indent + "    supportsDeveloperRole: false",
+        provider_indent + "    supportsStore: false",
+    ]
+    block.extend(_render_models(provider_indent + "  ", models, provider))
+    return lines[:end] + block + lines[end:], True
+
+
 def sync_models(models, config_path=None):
     by_provider = {}
     for item in models:
@@ -103,6 +168,8 @@ def sync_models(models, config_path=None):
             if provider not in by_provider:
                 continue
             lines, did = _replace_provider_models(lines, display_name, by_provider[provider], provider)
+            if not did:
+                lines, did = _insert_provider_block(lines, provider, display_name, by_provider[provider])
             changed = changed or did
         if changed:
             path.write_text(newline.join(lines) + newline, encoding="utf-8", newline="")

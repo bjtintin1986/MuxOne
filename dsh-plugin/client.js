@@ -14,6 +14,8 @@ window.__ModuleLoader__.load({
       { id: "minimax", name: "MiniMax Code", vendor: "MiniMax · minimax.cn", icon: "MM", color: "#ec4899", connected: true, accounts: 1, connectedAccounts: 1, models: 4, modelsTotal: 4, enabled: true, rotation: "priority" },
       { id: "scnet", name: "SCNet", vendor: "超算互联网", icon: "SC", color: "#0f766e", connected: false, accounts: 0, connectedAccounts: 0, models: 6, modelsTotal: 6, enabled: true, rotation: "round-robin" },
       { id: "dumate", name: "DuMate", vendor: "百度千帆 · 桌面端", icon: "DM", color: "#1d4ed8", connected: true, accounts: 1, connectedAccounts: 1, models: 1, modelsTotal: 1, enabled: true, rotation: "local" },
+      { id: "teleagent", name: "TeleAgent", vendor: "中国电信 · TeleAgent", icon: "TA", color: "#0ea5e9", connected: true, accounts: 1, connectedAccounts: 1, models: 3, modelsTotal: 3, enabled: true, rotation: "local", local: true },
+      { id: "freebuff", name: "Freebuff", vendor: "Codebuff · Freebuff", icon: "FB", color: "#f59e0b", connected: true, accounts: 1, connectedAccounts: 1, models: 1, modelsTotal: 1, enabled: true, rotation: "local", local: true },
     ];
 
     const CSS = `
@@ -427,6 +429,26 @@ window.__ModuleLoader__.load({
           setBusy("");
         }
       };
+
+      if (channel.local) {
+        return h("div", { className: "mxo_ch_manage", style: { marginLeft: "50px" } },
+          h("div", { className: "mxo_ch_toolbar" },
+            h("span", { className: "mxo_ch_dd" }, "本地 sidecar · 自动读取本机登录态"),
+            h("button", { type: "button", className: "mxo_ch_tbtn", disabled: !!busy, onClick: () => { void loadModels(); } }, showModels ? "▾ 模型" : "▸ 模型"),
+          ),
+          h("p", { className: "mxo_hint" }, "由本机 sidecar 提供，无需填写 token；请先确认对应 sidecar 已启动。"),
+          showModels ? h("div", { className: "mxo_ch_models" },
+            models === null
+              ? h("p", { className: "mxo_ch_muted" }, "读取模型列表中…")
+              : models.length === 0
+                ? h("p", { className: "mxo_ch_muted" }, "没有可用模型。" )
+                : models.map((model) => h("div", { className: "mxo_ch_model", key: model.id },
+                    h("span", { className: "mxo_ch_model_name" }, model.name || model.id),
+                    h("span", { className: "mxo_ch_model_id" }, model.id),
+                  )),
+          ) : null,
+        );
+      }
 
       if (channel.id === "dumate") {
         const dumateLogging = login && login.state === "waiting";

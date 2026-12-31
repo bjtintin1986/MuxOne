@@ -30,7 +30,7 @@ import muxone_updater as updater
 import muxone_usage as usage_stats
 import muxone_balances as balances
 
-VERSION = "1.5.3"
+VERSION = "1.5.4"
 ROOT = Path(__file__).resolve().parent
 ACCOUNTS_DIR = ROOT / "accounts"
 SCNET_PATH = ACCOUNTS_DIR / "scnet-keys.json"
@@ -897,7 +897,7 @@ async function verifyCode(){const phone=document.getElementById('phone').value.t
 def split_model(model):
     if isinstance(model, str) and "/" in model:
         provider, submodel = model.split("/", 1)
-        if provider in ("scnet", "dumate", "trae", "loomy", "minimax") and submodel:
+        if provider in ("scnet", "dumate", "trae", "loomy", "minimax", "teleagent", "freebuff") and submodel:
             return provider, submodel
     return "scnet", model
 
@@ -1665,6 +1665,50 @@ class Handler(BaseHTTPRequestHandler):
         usage_stats.record("dumate", model, True, 200, scanner.finish(), int((time.time() - started) * 1000))
 
 
+def _port_open(port):
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=0.25):
+            return True
+    except OSError:
+        return False
+
+
+def _spawn_sidecar(args, cwd, env):
+    kwargs = {
+        "cwd": str(cwd),
+        "env": env,
+        "stdin": subprocess.DEVNULL,
+        "stdout": subprocess.DEVNULL,
+        "stderr": subprocess.DEVNULL,
+    }
+    if os.name == "nt":
+        kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    try:
+        subprocess.Popen(args, **kwargs)
+        return True
+    except Exception:
+        return False
+
+
+def ensure_local_sidecars():
+    base = ROOT / "sidecars"
+    tele_dir = base / "teleagent"
+    tele_exe = tele_dir / "teleagent-shim.exe"
+    if tele_exe.exists() and (tele_dir / "token.key").exists() and not _port_open(8788):
+        env = os.environ.copy()
+        env["TA_PORT"] = "8788"
+        _spawn_sidecar([str(tele_exe)], tele_dir, env)
+    free_dir = base / "freebuff"
+    free_script = free_dir / "freebuff_sidecar.mjs"
+    free_token = free_dir / "freebuff-token.txt"
+    node = shutil.which("node") or r"C:\Program Files\nodejs\node.exe"
+    if free_script.exists() and free_token.exists() and os.path.exists(node) and not _port_open(18081):
+        env = os.environ.copy()
+        env["FREEBUFF_PORT"] = "18081"
+        env["FREEBUFF_TOKEN_FILE"] = str(free_token)
+        _spawn_sidecar([node, str(free_script)], free_dir, env)
+
+
 def sync_dsh_models():
     try:
         import muxone_dsh_sync
@@ -1683,6 +1727,7 @@ def main():
     ROOT.mkdir(parents=True, exist_ok=True)
     ACCOUNTS_DIR.mkdir(parents=True, exist_ok=True)
     mp.configure(str(ACCOUNTS_DIR))
+    ensure_local_sidecars()
     server_port[0] = args.port
     httpd = None
     for _ in range(20):

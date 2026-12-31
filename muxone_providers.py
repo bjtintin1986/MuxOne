@@ -58,6 +58,26 @@ PROVIDER_META = {
         "color": "#111827",
         "loginHint": "粘贴 TRAE 登录后的 access token（refresh token 可一并填写）",
     },
+    "teleagent": {
+        "name": "TeleAgent",
+        "vendor": "中国电信 · TeleAgent",
+        "tagline": "本地 sidecar · 复用桌面登录态",
+        "icon": "TA",
+        "color": "#0ea5e9",
+        "loginHint": "本地 sidecar 自动读取 TeleAgent 登录态，无需填写 token",
+        "baseUrl": "http://127.0.0.1:8788/v1",
+        "local": True,
+    },
+    "freebuff": {
+        "name": "Freebuff",
+        "vendor": "Codebuff · Freebuff",
+        "tagline": "本地 sidecar · 免费模型",
+        "icon": "FB",
+        "color": "#f59e0b",
+        "loginHint": "本地 sidecar 自动读取 Freebuff 登录态，无需填写 token",
+        "baseUrl": "http://127.0.0.1:18081/v1",
+        "local": True,
+    },
 }
 
 FALLBACK_MODELS = {
@@ -106,6 +126,14 @@ FALLBACK_MODELS = {
         {"id": "kimi-k2.7-code", "name": "Kimi K2.7 Code", "contextWindow": 200000},
         {"id": "minimax-m3", "name": "MiniMax M3", "contextWindow": 200000},
         {"id": "qwen-3.7-plus", "name": "Qwen 3.7 Plus", "contextWindow": 200000},
+    ],
+    "teleagent": [
+        {"id": "chat-pro", "name": "TeleAgent 智能", "contextWindow": 400000, "maxTokens": 65536},
+        {"id": "chat-lite", "name": "TeleAgent 轻量", "contextWindow": 400000, "maxTokens": 65536},
+        {"id": "chat-flash", "name": "TeleAgent 极速", "contextWindow": 400000, "maxTokens": 65536},
+    ],
+    "freebuff": [
+        {"id": "beam-1.0", "name": "Beam 1.0", "contextWindow": 128000, "maxTokens": 32768},
     ],
 }
 
@@ -177,6 +205,8 @@ def load_channels():
         cfg.setdefault("accounts", [])
         if not isinstance(cfg["accounts"], list):
             cfg["accounts"] = []
+        if PROVIDER_META[pid].get("local") and not any(isinstance(a, dict) and a.get("token") for a in cfg["accounts"]):
+            cfg["accounts"] = [{"id": f"{pid}-local", "name": "本地 sidecar", "token": "local", "enabled": True}]
         for index, account in enumerate(cfg["accounts"]):
             if not isinstance(account, dict):
                 cfg["accounts"][index] = {}
@@ -1854,6 +1884,8 @@ def forward(provider, payload, model=None):
             elif provider == "trae":
                 entry = _get_model_entry("trae", model)
                 result = _chat_trae(account, payload, model, entry.get("function") if isinstance(entry, dict) else None)
+            elif provider in ("teleagent", "freebuff"):
+                result = _chat_local_sidecar(provider, payload, model)
             else:
                 raise ProviderError(400, "unsupported provider", "client")
         except ProviderError as exc:
@@ -1952,7 +1984,133 @@ def _minimax_models_from_payload(payload):
     return out
 
 
+def _local_sidecar_models(provider):
+    meta = PROVIDER_META.get(provider) or {}
+    base = str(meta.get("baseUrl") or "").rstrip("/")
+    if not base:
+        return []
+    try:
+        resp = _json_req(base + "/models", "GET", {"Accept": "application/json"}, timeout=10)
+        payload = _safe_json(resp) or {}
+    except Exception:
+        return []
+    rows = payload.get("data") if isinstance(payload, dict) else payload
+    if not isinstance(rows, list):
+        return []
+    fallback = {item.get("id"): item for item in FALLBACK_MODELS.get(provider, [])}
+    out = []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        mid = row.get("id") or row.get("model")
+        if not mid:
+            continue
+        if provider == "teleagent" and not str(mid).startswith("chat-"):
+            continue
+        known = fallback.get(mid) or {}
+        out.append({
+            "id": str(mid),
+            "name": row.get("name") or known.get("name") or str(mid),
+            "contextWindow": row.get("context_window") or known.get("contextWindow"),
+            "maxTokens": row.get("max_output_tokens") or known.get("maxTokens"),
+        })
+    return out
+
+
+def _collect_sidecar_sse(text, model):
+    content = []
+    reasoning = []
+    usage = None
+    ident = "chatcmpl-sidecar"
+    upstream_model = model
+    for line in text.splitlines():
+        if not line.startswith("data:"):
+            continue
+        data = line[5:].strip()
+        if not data or data == "[DONE]":
+            continue
+        try:
+            obj = json.loads(data)
+        except Exception:
+            continue
+        if obj.get("id"):
+            ident = obj["id"]
+        if obj.get("model"):
+            upstream_model = obj["model"]
+        if isinstance(obj.get("usage"), dict):
+            usage = obj["usage"]
+        choices = obj.get("choices") or []
+        if not choices:
+            continue
+        choice = choices[0] if isinstance(choices[0], dict) else {}
+        delta = choice.get("delta") if isinstance(choice.get("delta"), dict) else {}
+        message = choice.get("message") if isinstance(choice.get("message"), dict) else {}
+        for key, bucket in (("content", content), ("reasoning_content", reasoning)):
+            if delta.get(key):
+                bucket.append(str(delta[key]))
+            if message.get(key):
+                bucket.append(str(message[key]))
+    message = {"role": "assistant", "content": "".join(content)}
+    if reasoning:
+        message["reasoning_content"] = "".join(reasoning)
+    return {
+        "id": ident,
+        "object": "chat.completion",
+        "created": int(time.time()),
+        "model": upstream_model,
+        "choices": [{"index": 0, "message": message, "finish_reason": "stop"}],
+        "usage": usage or {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0},
+    }
+
+
+def _stream_sidecar_body(resp):
+    while True:
+        chunk = resp.read(4096)
+        if not chunk:
+            break
+        yield chunk
+
+
+def _chat_local_sidecar(provider, payload, model):
+    meta = PROVIDER_META.get(provider) or {}
+    base = str(meta.get("baseUrl") or "").rstrip("/")
+    if not base:
+        raise ProviderError(503, f"missing local sidecar URL for {provider}", "server")
+    body = dict(payload)
+    body["model"] = model
+    stream = bool(body.get("stream"))
+    try:
+        resp = _json_req(
+            base + "/chat/completions",
+            "POST",
+            {"Accept": "text/event-stream, application/json"},
+            body,
+            timeout=300,
+        )
+    except urllib.error.HTTPError as exc:
+        raw = _error_text(exc)
+        kind = "server" if exc.code >= 500 else "client"
+        raise ProviderError(exc.code, raw, kind) from exc
+    except Exception as exc:
+        raise ProviderError(502, str(exc), "server") from exc
+    ctype = str(resp.headers.get("Content-Type") or "")
+    if stream:
+        return ProviderResult(200, "text/event-stream" if "event-stream" in ctype else ctype or "text/event-stream", _stream_sidecar_body(resp), "local")
+    raw = resp.read()
+    text = raw.decode("utf-8", "replace")
+    if "event-stream" in ctype or text.lstrip().startswith("data:"):
+        obj = _collect_sidecar_sse(text, model)
+        return ProviderResult(200, "application/json", _to_bytes_json(obj), "local")
+    try:
+        obj = json.loads(text)
+        return ProviderResult(200, "application/json", _to_bytes_json(obj), "local")
+    except Exception:
+        return ProviderResult(200, "application/json", raw, "local")
+
+
 def fetch_remote_models(provider):
+    if (PROVIDER_META.get(provider) or {}).get("local"):
+        return _local_sidecar_models(provider)
     account = _first_account(provider)
     if not account:
         return []
@@ -1999,7 +2157,7 @@ def model_count(provider):
 
 def build_models(include_unconnected=False):
     out = []
-    for provider in ("loomy", "minimax", "trae"):
+    for provider in ("loomy", "minimax", "trae", "teleagent", "freebuff"):
         cfg = channel_cfg(provider)
         if not cfg.get("enabled", True):
             continue
@@ -2042,6 +2200,7 @@ def channel_summaries():
             "icon": meta["icon"],
             "color": meta["color"],
             "loginHint": meta["loginHint"],
+            "local": bool(meta.get("local")),
             "enabled": bool(cfg.get("enabled", True)),
             "connected": connected > 0,
             "accounts": len(accounts),

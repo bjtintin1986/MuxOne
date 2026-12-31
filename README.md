@@ -1,15 +1,16 @@
 # MuxOne
 
-**独立多模型聚合网关：把 TRAE、Loomy、MiniMax Code、曙光智算「计算服务」四个渠道接入 OpenAI 兼容 API 与 dsh，提供 `/v1/models`、`/v1/chat/completions`、四渠道独立分组与启停、独立账号池与多账号轮换、SCNet 免费额度查询、浏览器登录自动创建并添加 API Key、DeepSeek Harness 模型中心卡片面板与内联管理、CNB/GitCode/Gitee 国内镜像自动更新。**
+**独立多模型聚合网关：把 TRAE、Loomy、MiniMax Code、曙光智算「计算服务」、DuMate 五个渠道接入 OpenAI 兼容 API 与 dsh，提供 `/v1/models`、`/v1/chat/completions`、五渠道独立分组与启停、独立账号池与多账号轮换、SCNet 免费额度查询、浏览器登录自动创建并添加 API Key、DeepSeek Harness 模型中心卡片面板与内联管理、CNB/GitCode/Gitee 国内镜像自动更新。**
 
 MuxOne 是一个独立的多渠道路由网关：对外提供 OpenAI 兼容的 `/v1/models` 与 `/v1/chat/completions`，内部按渠道拆分账号、模型和调用路径。
 
-支持四个彼此独立的渠道：
+支持五个彼此独立的渠道：
 
 - **TRAE**（字节）— `trae/*`
 - **Loomy**（讯飞）— `loomy/*`
 - **MiniMax Code** — `minimax/*`
 - **SCNet（曙光）** — `scnet/*`
+- **DuMate（百度千帆桌面端）** — `dumate/*`（自动读取本机已登录桌面端）
 
 > MuxOne 是独立项目，不依赖 scnet2api-hub 或 dsh-scnet-gateway 的进程、文件或后端。SCNet 渠道在 MuxOne 内通过 `api.scnet.cn` 官方接口独立实现。
 
@@ -24,19 +25,20 @@ python muxone_server.py --port 8792
 ## API
 
 - `GET /v1/models` — 所有渠道模型，带渠道前缀
-- `POST /v1/chat/completions` — 模型名以 `trae/`、`loomy/`、`minimax/`、`scnet/` 开头即可路由
+- `POST /v1/chat/completions` — 模型名以 `trae/`、`loomy/`、`minimax/`、`scnet/`、`dumate/` 开头即可路由
 - `GET /api/channels` — 渠道概览
 - `POST /api/channels/accounts` — 按渠道添加 / 删除账号
 - `POST /api/channels/settings` — 启停渠道
 
 ## DeepSeek Harness
 
-`dsh-plugin/` 是 DSH 设置页的独立插件，设置列表名称为 **MuxOne Model Hub**，每个渠道独立成卡片并可展开管理，面板内另有「数据看板」「额度中心」标签页，并自动跟随 DSH 明暗主题。额度中心会读取 TRAE、Loomy、MiniMax Code 与 SCNet 的账号余额/免费额度。`llm-pi-ai` 中的四个名称是实际写入 DSH 配置的 provider 标识，不是链接、不能点击打开；在 DSH 的模型选择器中选中对应模型即可调用。四个 provider 都已用真实 DSH 会话验证：
+`dsh-plugin/` 是 DSH 设置页的独立插件，设置列表名称为 **MuxOne Model Hub**，每个渠道独立成卡片并可展开管理，面板内另有「数据看板」「额度中心」标签页，并自动跟随 DSH 明暗主题。额度中心会读取 TRAE、Loomy、MiniMax Code 与 SCNet 的账号余额/免费额度。`llm-pi-ai` 中的五个名称是实际写入 DSH 配置的 provider 标识，不是链接、不能点击打开；在 DSH 的模型选择器中选中对应模型即可调用。五个 provider 均可在 DSH 模型选择器中选择；DuMate 需要本机 DuMate 桌面端保持登录。
 
 - `TRAE (MuxOne)` → `http://127.0.0.1:8792/v1`
 - `Loomy (MuxOne)` → `http://127.0.0.1:8792/v1`
 - `MiniMax Code (MuxOne)` → `http://127.0.0.1:8792/v1`
 - `曙光 (MuxOne)` → `http://127.0.0.1:8792/v1`
+- `DuMate (MuxOne)` → `http://127.0.0.1:8792/v1`
 
 ## 自动更新
 

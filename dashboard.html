@@ -222,7 +222,7 @@ function switchTab(tab) {
   if (tab === 'quota') loadQuota();
 }
 const num = (v) => Number(v || 0).toLocaleString('zh-CN');
-const providerNames = { trae: 'TRAE', loomy: 'Loomy', minimax: 'MiniMax Code', scnet: 'SCNet' };
+const providerNames = { trae: 'TRAE', loomy: 'Loomy', minimax: 'MiniMax Code', scnet: 'SCNet', dumate: 'DuMate' };
 function statHtml(label, value) {
   return `<div class="stat"><small>${label}</small><strong>${num(value)}</strong></div>`;
 }

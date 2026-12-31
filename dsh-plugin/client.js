@@ -13,6 +13,7 @@ window.__ModuleLoader__.load({
       { id: "loomy", name: "Loomy", vendor: "讯飞", icon: "LO", color: "#2563eb", connected: true, accounts: 1, connectedAccounts: 1, models: 8, modelsTotal: 8, enabled: true, rotation: "priority" },
       { id: "minimax", name: "MiniMax Code", vendor: "MiniMax · minimax.cn", icon: "MM", color: "#ec4899", connected: true, accounts: 1, connectedAccounts: 1, models: 4, modelsTotal: 4, enabled: true, rotation: "priority" },
       { id: "scnet", name: "SCNet", vendor: "超算互联网", icon: "SC", color: "#0f766e", connected: false, accounts: 0, connectedAccounts: 0, models: 6, modelsTotal: 6, enabled: true, rotation: "round-robin" },
+      { id: "dumate", name: "DuMate", vendor: "百度千帆 · 桌面端", icon: "DM", color: "#1d4ed8", connected: true, accounts: 1, connectedAccounts: 1, models: 1, modelsTotal: 1, enabled: true, rotation: "local" },
     ];
 
     const CSS = `
@@ -412,6 +413,42 @@ window.__ModuleLoader__.load({
           setMsg(`读取模型失败：${err.message}`);
         }
       };
+
+      const refreshLocalStatus = async () => {
+        setBusy("refresh");
+        setMsg("");
+        try {
+          if (onChanged) await onChanged();
+          if (onRefreshBalances) await onRefreshBalances();
+          setMsg("已刷新 DuMate 本机状态");
+        } catch (err) {
+          setMsg("刷新状态失败：" + err.message);
+        } finally {
+          setBusy("");
+        }
+      };
+
+      if (channel.id === "dumate") {
+        return h("div", { className: "mxo_ch_manage", style: { marginLeft: "50px" } },
+          h("div", { className: "mxo_ch_toolbar" },
+            h("span", { className: "mxo_ch_dd" }, "本机 DuMate 桌面端 · 自动读取登录"),
+            h("button", { type: "button", className: "mxo_ch_tbtn", disabled: !!busy, onClick: () => { void loadModels(); } }, showModels ? "▾ 模型" : "▸ 模型"),
+            h("button", { type: "button", className: "mxo_ch_tbtn", disabled: busy === "refresh", onClick: () => { void refreshLocalStatus(); } }, busy === "refresh" ? "刷新中…" : "刷新状态"),
+          ),
+          showModels ? h("div", { className: "mxo_ch_models" },
+            models === null
+              ? h("p", { className: "mxo_ch_muted" }, "读取模型列表中…")
+              : models.length === 0
+                ? h("p", { className: "mxo_ch_muted" }, "没有可用模型。")
+                : models.map((model) => h("div", { className: "mxo_ch_model", key: model.id },
+                    h("span", { className: "mxo_ch_model_name" }, model.name || model.id),
+                    h("span", { className: "mxo_ch_model_id" }, model.id),
+                  )),
+          ) : null,
+          h("p", { className: "mxo_hint" }, channel.connected ? "已检测到本机 DuMate 登录，可直接使用 DuMate (MuxOne) 分组中的 GLM-5。" : "请启动并保持 DuMate 桌面端登录；MuxOne 会自动发现本地接口，无需添加账号。"),
+          msg ? h("p", { className: "mxo_ch_msg" }, msg) : null,
+        );
+      }
 
       const balanceByAccount = new Map((balance?.accounts || []).map((item) => [item.id, item]));
       const short = (value) => {
@@ -954,7 +991,7 @@ window.__ModuleLoader__.load({
         h("div", { className: "mxo_head" },
           h("div", null,
             h("h2", { className: "mxo_title" }, "MuxOne Model Hub"),
-            h("p", { className: "mxo_desc" }, "四个渠道各自独立分组：TRAE (MuxOne)、Loomy (MuxOne)、MiniMax Code (MuxOne)、曙光 (MuxOne)。每个渠道独立启停、独立账号池。"),
+            h("p", { className: "mxo_desc" }, "五个渠道各自独立分组：TRAE (MuxOne)、Loomy (MuxOne)、MiniMax Code (MuxOne)、曙光 (MuxOne)、DuMate (MuxOne)。每个渠道独立启停、独立账号池；DuMate 自动读取本机桌面端登录。"),
           ),
           h("div", { className: "mxo_actions" },
             h("button", { type: "button", className: "mxo_btn", disabled: updateBusy, onClick: () => { void checkUpdate(); } }, updateBusy ? "检查中…" : "检查更新"),

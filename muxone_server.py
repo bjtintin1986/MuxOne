@@ -12,6 +12,7 @@ import hmac
 import json
 import os
 import re
+import socket
 import subprocess
 import sys
 import threading
@@ -28,7 +29,7 @@ import muxone_updater as updater
 import muxone_usage as usage_stats
 import muxone_balances as balances
 
-VERSION = "1.4.8"
+VERSION = "1.4.9"
 ROOT = Path(__file__).resolve().parent
 ACCOUNTS_DIR = ROOT / "accounts"
 SCNET_PATH = ACCOUNTS_DIR / "scnet-keys.json"
@@ -38,6 +39,13 @@ LOOMY_ACCOUNT_BASE = "https://account.xfinfr.com"
 LOOMY_ACCESS_KEY_ID = "2thryby66wxi53sk"
 LOOMY_ACCESS_KEY_SECRET = "zsak6eadrbawz683wf5r3m2snrwj868r"
 LOOMY_APP_ID = "GM3LOOMY"
+DUMATE_CONFIG_PATH = ACCOUNTS_DIR / "muxone-dumate.json"
+DUMATE_FALLBACK_PORT = 52643
+DUMATE_DEFAULT_MODEL = "glm-5"
+DUMATE_MODELS = [
+    {"id": "glm-5", "name": "Qianfan GLM-5", "contextWindow": 192000, "maxTokens": 128000},
+]
+_dumate_cache = {"at": 0.0, "port": 0, "connected": False}
 
 SCNET_FALLBACK = [
     ("SCNet-Max", 1048576, 131072),
@@ -88,6 +96,75 @@ def load_scnet():
 
 def save_scnet(cfg):
     _write_json(SCNET_PATH, cfg)
+
+
+def load_dumate():
+    data = _read_json(DUMATE_CONFIG_PATH, None)
+    if not isinstance(data, dict):
+        data = {}
+    data.setdefault("enabled", True)
+    return data
+
+
+def save_dumate(cfg):
+    _write_json(DUMATE_CONFIG_PATH, cfg)
+
+
+def _discover_dumate_port():
+    env_port = os.environ.get("MUXONE_DUMATE_PORT") or os.environ.get("DUMATE_MAIN_PORT")
+    if env_port and str(env_port).isdigit():
+        return int(env_port)
+    try:
+        if os.name == "nt":
+            creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            proc = subprocess.run(
+                [
+                    "powershell",
+                    "-NoProfile",
+                    "-Command",
+                    """(Get-CimInstance Win32_Process -Filter "Name='dumate-main-server.exe'").CommandLine""",
+                ],
+                capture_output=True,
+                text=True,
+                timeout=5,
+                creationflags=creationflags,
+            )
+            match = re.search(r"--port=(\d+)", proc.stdout or "")
+            if match:
+                return int(match.group(1))
+        else:
+            proc = subprocess.run(
+                ["ps", "-eo", "args"],
+                capture_output=True,
+                text=True,
+                timeout=3,
+            )
+            match = re.search(r"dumate-main-server[^\n]*--port=(\d+)", proc.stdout or "")
+            if match:
+                return int(match.group(1))
+    except Exception:
+        pass
+    return 0
+
+
+def _dumate_status(force=False):
+    now = time.time()
+    cache = _dumate_cache
+    if not force and now - cache.get("at", 0.0) < 10:
+        return cache.get("port") or DUMATE_FALLBACK_PORT, bool(cache.get("connected"))
+    port = _discover_dumate_port() or DUMATE_FALLBACK_PORT
+    connected = False
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=0.6):
+            connected = True
+    except Exception:
+        connected = False
+    cache.update({"at": now, "port": port, "connected": connected})
+    return port, connected
+
+
+def dumate_models():
+    return list(DUMATE_MODELS)
 
 
 def scnet_keys(cfg):
@@ -157,8 +234,30 @@ def scnet_summary():
     }
 
 
+def dumate_summary():
+    cfg = load_dumate()
+    port, connected = _dumate_status()
+    models = dumate_models()
+    return {
+        "id": "dumate",
+        "name": "DuMate",
+        "vendor": "百度千帆 · 桌面端",
+        "tagline": "自动读取本机 DuMate 登录 · GLM-5",
+        "icon": "DM",
+        "color": "#1d4ed8",
+        "loginHint": "保持 DuMate 桌面端已登录；MuxOne 会自动发现本机模型接口。",
+        "enabled": bool(cfg.get("enabled", True)),
+        "connected": connected,
+        "accounts": 1 if connected else 0,
+        "connectedAccounts": 1 if connected else 0,
+        "models": len(models),
+        "modelsTotal": len(models),
+        "rotation": "local",
+    }
+
+
 def channel_list():
-    return [scnet_summary()] + mp.channel_summaries()
+    return [scnet_summary(), dumate_summary()] + mp.channel_summaries()
 
 
 SCNET_CONSOLE = "https://www.scnet.cn"
@@ -367,6 +466,22 @@ def scnet_model_list():
     ]
 
 
+def dumate_model_list():
+    return [
+        {
+            "id": "dumate/" + item["id"],
+            "object": "model",
+            "owned_by": "DuMate",
+            "provider": "dumate",
+            "raw_id": item["id"],
+            "name": item.get("name") or item["id"],
+            "context_length": item.get("contextWindow", 192000),
+            "max_output_tokens": item.get("maxTokens", 128000),
+        }
+        for item in dumate_models()
+    ]
+
+
 def all_models():
     models = []
     try:
@@ -374,6 +489,11 @@ def all_models():
     except Exception:
         pass
     models.extend(scnet_model_list())
+    try:
+        if load_dumate().get("enabled", True):
+            models.extend(dumate_model_list())
+    except Exception:
+        pass
     return models
 
 
@@ -452,7 +572,7 @@ async function verifyCode(){const phone=document.getElementById('phone').value.t
 def split_model(model):
     if isinstance(model, str) and "/" in model:
         provider, submodel = model.split("/", 1)
-        if provider in ("scnet", "trae", "loomy", "minimax") and submodel:
+        if provider in ("scnet", "dumate", "trae", "loomy", "minimax") and submodel:
             return provider, submodel
     return "scnet", model
 
@@ -636,6 +756,12 @@ class Handler(BaseHTTPRequestHandler):
                      "contextWindow": m.get("context_length"), "maxTokens": m.get("max_output_tokens")}
                     for m in scnet_model_list()
                 ]
+            elif provider == "dumate":
+                models = [
+                    {"id": m.get("raw_id") or m["id"], "name": m.get("name") or m.get("raw_id") or m["id"],
+                     "contextWindow": m.get("context_length"), "maxTokens": m.get("max_output_tokens")}
+                    for m in dumate_model_list()
+                ]
             elif provider in mp.PROVIDER_META:
                 models = [
                     {"id": m.get("raw_id") or m["id"], "name": m.get("name") or m.get("raw_id") or m["id"],
@@ -656,6 +782,8 @@ class Handler(BaseHTTPRequestHandler):
                     for k in cfg.get("keys", [])
                 ]
                 return self.send_json(200, {"ok": True, "provider": provider, "accounts": rows})
+            if provider == "dumate":
+                return self.send_json(200, {"ok": True, "provider": provider, "accounts": []})
             if provider in mp.PROVIDER_META:
                 return self.send_json(200, {"ok": True, "provider": provider, "accounts": mp.account_summaries(provider)})
             return self.send_json(404, {"ok": False, "error": "未知渠道"})
@@ -733,6 +861,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.channels_settings(body)
         if path == "/api/channels/claim":
             provider = body.get("provider")
+            if provider == "dumate":
+                return self.send_json(400, {"ok": False, "error": "DuMate 桌面端不支持每日领取"})
             result = scnet_claim() if provider == "scnet" else mp.claim_checkin(provider)
             return self.send_json(200 if result.get("ok") else 400, result)
         if path == "/api/channels/login/start":
@@ -808,6 +938,12 @@ class Handler(BaseHTTPRequestHandler):
 
     def channels_settings(self, body):
         provider = body.get("provider")
+        if provider == "dumate":
+            cfg = load_dumate()
+            if "enabled" in body:
+                cfg["enabled"] = bool(body.get("enabled"))
+            save_dumate(cfg)
+            return self.send_json(200, {"ok": True, "channels": channel_list()})
         if provider == "scnet":
             cfg = load_scnet()
             if "enabled" in body:
@@ -830,6 +966,8 @@ class Handler(BaseHTTPRequestHandler):
     def channels_account(self, body):
         provider = body.get("provider")
         action = body.get("action")
+        if provider == "dumate":
+            return self.send_json(400, {"ok": False, "error": "DuMate 为桌面端渠道，无需添加账号"})
         if provider == "scnet":
             cfg = load_scnet()
             if action == "add":
@@ -890,6 +1028,8 @@ class Handler(BaseHTTPRequestHandler):
         provider, submodel = split_model(model)
         if provider == "scnet":
             return self.scnet_chat(payload, submodel)
+        if provider == "dumate":
+            return self.dumate_chat(payload, submodel)
         return self.provider_chat(provider, submodel, payload)
 
     def provider_chat(self, provider, model, payload):
@@ -1024,6 +1164,83 @@ class Handler(BaseHTTPRequestHandler):
             return self.scnet_error(last_error[0], last_error[1])
         usage_stats.record("scnet", model, False, 503, latency_ms=int((time.time() - started) * 1000))
         return self.send_json(503, {"error": {"message": "No available SCNet API key"}})
+
+    def dumate_chat(self, payload, model):
+        started = time.time()
+        model = model or DUMATE_DEFAULT_MODEL
+        cfg = load_dumate()
+        if not cfg.get("enabled", True):
+            usage_stats.record("dumate", model, False, 503, latency_ms=int((time.time() - started) * 1000))
+            return self.send_json(503, {"error": {"message": "DuMate channel is disabled"}})
+        port, connected = _dumate_status()
+        if not connected:
+            _dumate_cache["at"] = 0.0
+            port, connected = _dumate_status(True)
+        if not connected:
+            usage_stats.record("dumate", model, False, 503, latency_ms=int((time.time() - started) * 1000))
+            return self.send_json(503, {"error": {"message": "DuMate 桌面端未启动或未登录"}})
+        stream = bool(payload.get("stream"))
+        request_payload = dict(payload)
+        request_payload["model"] = model
+        data = json.dumps(request_payload, ensure_ascii=False).encode("utf-8")
+        url = "http://127.0.0.1:%s/api/qianfanproxy/v1/chat/completions" % port
+        req = urllib.request.Request(
+            url,
+            data=data,
+            method="POST",
+            headers={
+                "Content-Type": "application/json",
+                "Accept": "text/event-stream" if stream else "application/json",
+            },
+        )
+        try:
+            resp = urllib.request.urlopen(req, timeout=600)
+        except urllib.error.HTTPError as exc:
+            body = exc.read().decode("utf-8", "replace")
+            try:
+                obj = json.loads(body)
+            except Exception:
+                obj = {"error": {"message": body[:500] or "DuMate upstream error"}}
+            usage_stats.record("dumate", model, False, exc.code, latency_ms=int((time.time() - started) * 1000))
+            return self.send_json(exc.code, obj)
+        except Exception as exc:
+            _dumate_cache["at"] = 0.0
+            usage_stats.record("dumate", model, False, 502, latency_ms=int((time.time() - started) * 1000))
+            return self.send_json(502, {"error": {"message": str(exc)}})
+        if stream:
+            self.send_response(200)
+            self.send_header("Content-Type", resp.headers.get("content-type") or "text/event-stream")
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.end_headers()
+            scanner = _UsageScanner()
+            try:
+                while True:
+                    chunk = resp.read(8192)
+                    if not chunk:
+                        break
+                    scanner.feed(chunk)
+                    self.wfile.write(chunk)
+                    self.wfile.flush()
+            except Exception:
+                pass
+            finally:
+                resp.close()
+            usage_stats.record("dumate", model, True, 200, scanner.finish(), int((time.time() - started) * 1000))
+            return
+        data_bytes = resp.read()
+        ctype = resp.headers.get("content-type") or "application/json"
+        resp.close()
+        scanner = _UsageScanner()
+        scanner.feed(data_bytes)
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(data_bytes)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.end_headers()
+        self.wfile.write(data_bytes)
+        usage_stats.record("dumate", model, True, 200, scanner.finish(), int((time.time() - started) * 1000))
 
 
 def sync_dsh_models():

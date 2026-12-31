@@ -356,6 +356,10 @@ function createHandler() {
           return send(res, 502, { ok: false, error: String(error?.message || error) });
         }
       }
+      if (method === "GET" && route === "/balances") {
+        const { status, payload } = await gatewayJson("/api/balances");
+        return send(res, status, payload);
+      }
       if (method === "GET" && route === "/quota") {
         const provider = url.searchParams.get("provider");
         if (provider !== "scnet") return send(res, 400, { ok: false, error: "unsupported provider" });

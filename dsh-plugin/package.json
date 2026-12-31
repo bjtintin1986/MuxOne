@@ -1,7 +1,7 @@
 {
   "name": "dsh-muxone",
-  "version": "0.5.1",
-  "description": "DSH 插件：在设置页按渠道展示 MuxOne 统一网关的四个渠道分组与状态，并提供更新检查、数据看板与额度中心标签页。",
+  "version": "0.6.0",
+  "description": "DSH 插件：在设置页按渠道展示 MuxOne 统一网关的四个渠道分组与状态，并提供更新检查、数据看板、额度中心与自适应主题。",
   "license": "GPL-3.0-or-later AND Apache-2.0 AND MIT",
   "type": "module",
   "main": "index.js",

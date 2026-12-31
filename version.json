@@ -1,12 +1,13 @@
 {
-  "version": "1.3.1",
+  "version": "1.4.0",
   "channel": "release",
-  "notes": "MuxOne 1.3.1: unify dark tech theme across all MuxOne Model Hub tabs.",
+  "notes": "MuxOne 1.4.0: adaptive light/dark theme and multi-provider balance center.",
   "files": [
     "muxone_server.py",
     "muxone_providers.py",
     "muxone_updater.py",
     "muxone_usage.py",
+    "muxone_balances.py",
     "trae_agent_v3.py",
     "trae_fingerprint.py",
     "trae_aes.py",

@@ -55,6 +55,12 @@ main{max-width:1080px;margin:24px auto;padding:0 20px}
 .usage-section h3{font-size:14px;margin:0 0 8px}
 .progress{height:8px;border-radius:999px;background:var(--line);overflow:hidden;margin:10px 0}
 .progress > div{height:100%;background:var(--green);border-radius:999px}
+@media (prefers-color-scheme: dark){
+  :root{--bg:#081120;--card:#101d33;--line:#22304a;--text:#e7eefc;--muted:#8ea3c4;--green:#34d399;--shadow:0 10px 30px rgba(0,0,0,.3)}
+  header{background:#070e1c}
+  .toolbar button,.tab.active,.stat,.panel,.manage.secondary,.form input{background:#101d33;color:#e7eefc}
+  .form input,.account,.usage-row,.stat,.panel{border-color:#22304a}
+}
 </style>
 </head>
 <body>

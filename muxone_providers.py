@@ -2191,6 +2191,8 @@ def channel_summaries():
         cfg = channel_cfg(provider)
         accounts = cfg.get("accounts") or []
         connected = sum(1 for a in accounts if a.get("enabled", True) and a.get("token"))
+        if meta.get("local"):
+            connected = 1 if _local_sidecar_models(provider) else 0
         model_items = provider_models(provider, fetch=True)
         out.append({
             "id": provider,

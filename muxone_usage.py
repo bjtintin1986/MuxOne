@@ -79,7 +79,7 @@ def _add(bucket, success, usage):
         bucket["totalTokens"] += total
 
 
-def record(provider, model, success, status=200, usage=None):
+def record(provider, model, success, status=200, usage=None, latency_ms=0):
     if not provider:
         provider = "unknown"
     if not model:
@@ -101,6 +101,7 @@ def record(provider, model, success, status=200, usage=None):
             "model": model_id,
             "success": bool(success),
             "status": int(status or 0),
+            "latencyMs": int(latency_ms or 0),
         }
         if isinstance(usage, dict):
             entry["promptTokens"] = int(usage.get("promptTokens") or 0)
@@ -127,12 +128,19 @@ def summary():
     day = time.strftime("%Y-%m-%d")
     with _LOCK:
         state = _load()
+        daily = []
+        for offset in range(13, -1, -1):
+            key = time.strftime("%Y-%m-%d", time.localtime(time.time() - offset * 86400))
+            bucket = dict(state["daily"].get(key) or _blank())
+            for name in _blank():
+                bucket[name] = int(bucket.get(name) or 0)
+            daily.append({"date": key, **bucket})
         return {
             "totals": dict(state["totals"]),
             "today": dict(state["daily"].get(day) or _blank()),
             "providers": _rows(state["providers"], "provider"),
             "models": _rows(state["models"], "model"),
-            "daily": [{"date": key, **value} for key, value in sorted(state["daily"].items())[-14:]],
+            "daily": daily,
             "recent": list(state["recent"][:30]),
             "updatedAt": int(time.time() * 1000),
             "storage": str(PATH),

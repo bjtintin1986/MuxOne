@@ -22,7 +22,7 @@ import muxone_providers as mp
 import muxone_updater as updater
 import muxone_usage as usage_stats
 
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 ROOT = Path(__file__).resolve().parent
 ACCOUNTS_DIR = ROOT / "accounts"
 SCNET_PATH = ACCOUNTS_DIR / "scnet-keys.json"
@@ -149,6 +149,96 @@ def scnet_summary():
 
 def channel_list():
     return [scnet_summary()] + mp.channel_summaries()
+
+
+SCNET_CONSOLE = "https://www.scnet.cn"
+SCNET_SESSION_PATH = Path.home() / ".dsh" / "muxone-scnet-session.json"
+SCNET_CONSOLE_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36"
+
+
+def _console_list(data):
+    if isinstance(data, list):
+        return data
+    if not isinstance(data, dict):
+        return []
+    for name in ("records", "list", "data", "rows", "items"):
+        if isinstance(data.get(name), list):
+            return data[name]
+    return []
+
+
+def _console_request(cookie, method, path, body=None):
+    headers = {
+        "User-Agent": SCNET_CONSOLE_UA,
+        "Accept": "application/json, text/plain, */*",
+        "Referer": SCNET_CONSOLE + "/ui/console/index.html",
+        "version": "2.9.2",
+        "Cookie": cookie,
+    }
+    data = None
+    if body is not None:
+        headers["Content-Type"] = "application/json"
+        data = json.dumps(body).encode("utf-8")
+    req = urllib.request.Request(SCNET_CONSOLE + path, data=data, headers=headers, method=method)
+    with urllib.request.urlopen(req, timeout=20) as resp:
+        payload = json.loads(resp.read().decode("utf-8", "replace"))
+    if isinstance(payload, dict) and "data" in payload and ("code" in payload or "msg" in payload):
+        return payload["data"]
+    return payload
+
+
+def scnet_quota():
+    session = _read_json(SCNET_SESSION_PATH, {})
+    cookie = (session or {}).get("cookie") if isinstance(session, dict) else ""
+    if not cookie:
+        return {"ok": False, "error": "尚未绑定 SCNet 控制台会话，请先在 DSH 面板完成浏览器登录"}
+    try:
+        info = _console_request(cookie, "GET", "/acx/user/accounts/account-user-info")
+        rows = _console_list(info)
+        account = None
+        for row in rows:
+            if isinstance(row, dict) and str(row.get("acctRole") or "").lower() == "leader" and (row.get("acctId") or row.get("accountId")):
+                account = row
+                break
+        if account is None:
+            for row in rows:
+                if isinstance(row, dict) and (row.get("acctId") or row.get("accountId")):
+                    account = row
+                    break
+        acct_id = str(account.get("acctId") or account.get("accountId") or "") if account else ""
+        if not acct_id:
+            return {"ok": False, "error": "未找到平台账户 ID"}
+        data = _console_request(cookie, "POST", "/acx/charge/account/llmapi/resource/list/statistics", {"accountId": acct_id, "page": 1, "size": 100})
+        records = _console_list(data)
+        active = [row for row in records if isinstance(row, dict) and (not row.get("status") or row.get("status") == "enable")]
+        remain = float(data.get("totalBalance") or 0) if isinstance(data, dict) else 0
+        if remain <= 0:
+            remain = sum(float(row.get("balance") or row.get("remain") or 0) for row in active)
+        total = float(data.get("totalPurchaseCount") or 0) if isinstance(data, dict) else 0
+        if total <= 0:
+            total = sum(float(row.get("purchaseCount") or row.get("total") or 0) for row in active)
+        used = float(data.get("totalUsed") or 0) if isinstance(data, dict) else 0
+        if used <= 0:
+            used = max(0.0, total - remain)
+        return {
+            "ok": True,
+            "remain": remain,
+            "total": total,
+            "used": used,
+            "accountId": acct_id,
+            "records": [
+                {
+                    "model": str(row.get("resourceId") or row.get("model") or ""),
+                    "total": float(row.get("purchaseCount") or row.get("total") or 0),
+                    "remain": float(row.get("balance") or row.get("remain") or 0),
+                    "expireTime": row.get("expireTime") or "",
+                }
+                for row in active
+                if row.get("resourceId") or row.get("model")
+            ],
+        }
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
 
 
 def scnet_model_list():
@@ -377,6 +467,12 @@ class Handler(BaseHTTPRequestHandler):
             result = usage_stats.summary()
             result["ok"] = True
             return self.send_json(200, result)
+        if path == "/api/quota":
+            query = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            provider = (query.get("provider") or ["scnet"])[0]
+            if provider != "scnet":
+                return self.send_json(400, {"ok": False, "error": "该渠道暂不提供额度接口"})
+            return self.send_json(200, scnet_quota())
         if path == "/api/state":
             return self.send_json(200, {"ok": True, "version": VERSION, "endpoint": "http://127.0.0.1:%s/v1" % server_port[0],
                                         "channels": channel_list(), "models": all_models()})
@@ -494,10 +590,11 @@ class Handler(BaseHTTPRequestHandler):
         return self.provider_chat(provider, submodel, payload)
 
     def provider_chat(self, provider, model, payload):
+        started = time.time()
         try:
             result = mp.forward(provider, payload, model)
         except mp.ProviderError as exc:
-            usage_stats.record(provider, model, False, exc.status)
+            usage_stats.record(provider, model, False, exc.status, latency_ms=int((time.time() - started) * 1000))
             try:
                 obj = json.loads(exc.body)
             except Exception:
@@ -537,7 +634,7 @@ class Handler(BaseHTTPRequestHandler):
                 result.body.close()
             except Exception:
                 pass
-        usage_stats.record(provider, model, True, 200, scanner.finish())
+        usage_stats.record(provider, model, True, 200, scanner.finish(), int((time.time() - started) * 1000))
 
     def scnet_error(self, status, body):
         try:
@@ -547,13 +644,14 @@ class Handler(BaseHTTPRequestHandler):
         return self.send_json(status, obj)
 
     def scnet_chat(self, payload, model):
+        started = time.time()
         cfg = load_scnet()
         if not cfg.get("enabled", True):
-            usage_stats.record("scnet", model, False, 503)
+            usage_stats.record("scnet", model, False, 503, latency_ms=int((time.time() - started) * 1000))
             return self.send_json(503, {"error": {"message": "SCNet channel is disabled"}})
         keys = scnet_keys(cfg)
         if not keys:
-            usage_stats.record("scnet", model, False, 503)
+            usage_stats.record("scnet", model, False, 503, latency_ms=int((time.time() - started) * 1000))
             return self.send_json(503, {"error": {"message": "No available SCNet API key"}})
         stream = bool(payload.get("stream"))
         request_payload = dict(payload)
@@ -578,10 +676,10 @@ class Handler(BaseHTTPRequestHandler):
                 last_error = (exc.code, body)
                 if exc.code in (401, 402, 403, 429):
                     continue
-                usage_stats.record("scnet", model, False, exc.code)
+                usage_stats.record("scnet", model, False, exc.code, latency_ms=int((time.time() - started) * 1000))
                 return self.scnet_error(exc.code, body)
             except Exception as exc:
-                usage_stats.record("scnet", model, False, 502)
+                usage_stats.record("scnet", model, False, 502, latency_ms=int((time.time() - started) * 1000))
                 return self.send_json(502, {"error": {"message": str(exc)}})
             if stream:
                 self.send_response(200)
@@ -602,7 +700,7 @@ class Handler(BaseHTTPRequestHandler):
                     pass
                 finally:
                     resp.close()
-                usage_stats.record("scnet", model, True, 200, scanner.finish())
+                usage_stats.record("scnet", model, True, 200, scanner.finish(), int((time.time() - started) * 1000))
                 return
             data_bytes = resp.read()
             ctype = resp.headers.get("content-type") or "application/json"
@@ -616,12 +714,12 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Access-Control-Allow-Origin", "*")
             self.end_headers()
             self.wfile.write(data_bytes)
-            usage_stats.record("scnet", model, True, 200, scanner.finish())
+            usage_stats.record("scnet", model, True, 200, scanner.finish(), int((time.time() - started) * 1000))
             return
         if last_error:
-            usage_stats.record("scnet", model, False, last_error[0])
+            usage_stats.record("scnet", model, False, last_error[0], latency_ms=int((time.time() - started) * 1000))
             return self.scnet_error(last_error[0], last_error[1])
-        usage_stats.record("scnet", model, False, 503)
+        usage_stats.record("scnet", model, False, 503, latency_ms=int((time.time() - started) * 1000))
         return self.send_json(503, {"error": {"message": "No available SCNet API key"}})
 
 

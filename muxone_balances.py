@@ -59,10 +59,22 @@ def _minimax_balance(account):
     token = str(account.get("token") or "")
     if not token:
         raise RuntimeError("还没有 token")
-    data = _get_json(
-        "https://agent.minimax.cn/minimax-cloud/api/v1/credit/details",
-        {"Accept": "application/json", "Authorization": "Bearer " + token},
-    )
+
+    def fetch_details(value):
+        return _get_json(
+            "https://agent.minimax.cn/minimax-cloud/api/v1/credit/details",
+            {"Accept": "application/json", "Authorization": "Bearer " + value},
+        )
+
+    try:
+        data = fetch_details(token)
+    except urllib.error.HTTPError as exc:
+        if exc.code != 401 or not mp._minimax_refresh(account):
+            raise
+        token = str(account.get("token") or "")
+        if not token:
+            raise RuntimeError("MiniMax 令牌已过期，刷新失败") from exc
+        data = fetch_details(token)
     base = data.get("base_resp") if isinstance(data.get("base_resp"), dict) else {}
     if base.get("status_code") not in (None, 0):
         raise RuntimeError(str(base.get("status_msg") or "MiniMax 积分查询失败"))

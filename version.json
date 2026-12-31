@@ -1,7 +1,7 @@
 {
-  "version": "1.4.0",
+  "version": "1.4.1",
   "channel": "release",
-  "notes": "MuxOne 1.4.0: adaptive light/dark theme and multi-provider balance center.",
+  "notes": "MuxOne 1.4.1: refresh expired MiniMax Code tokens when reading balances.",
   "files": [
     "muxone_server.py",
     "muxone_providers.py",

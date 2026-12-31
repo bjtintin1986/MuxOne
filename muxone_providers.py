@@ -1199,8 +1199,65 @@ def _trae_checkin_account(account):
     return {"kind": "claimed", "credit": credit, "message": "签到成功"}
 
 
+def _loomy_beijing_day():
+    return time.strftime("%Y-%m-%d", time.gmtime(time.time() + 8 * 3600))
+
+
+def _loomy_checkin_account(account):
+    token = str(account.get("token") or "").strip()
+    if not token:
+        return {"kind": "failed", "message": "Loomy 账号缺少令牌"}
+    today = _loomy_beijing_day()
+    headers = {
+        "Authorization": "Bearer " + token,
+        "token": token,
+        "Accept": "application/json",
+        "Content-Type": "application/json",
+        "User-Agent": USER_AGENT,
+    }
+    req = urllib.request.Request(
+        "https://loomy.xunfei.cn/api/workspace/auth/points-summary",
+        headers=headers,
+        method="GET",
+    )
+    with urllib.request.urlopen(req, timeout=20, context=ssl.create_default_context()) as resp:
+        summary = _safe_json(resp) or {}
+    data = summary.get("data") if isinstance(summary.get("data"), dict) else {}
+    check = data.get("dailyCheckIn") if isinstance(data.get("dailyCheckIn"), dict) else {}
+    status = check.get("status")
+    if status == "claimed" and str(check.get("businessDate") or "") == today:
+        return {"kind": "already", "credit": check.get("amount") or 0, "message": "今日已领取"}
+    if status == "inactive":
+        return {"kind": "failed", "message": "当前账号不参与 Loomy 每日积分活动"}
+    if status != "available":
+        return {"kind": "failed", "message": "Loomy 当前暂不可领取：" + str(status or "未知状态")}
+    req = urllib.request.Request(
+        "https://loomy.xunfei.cn/api/workspace/points/daily-check-in",
+        data=json.dumps({"businessDate": today}).encode("utf-8"),
+        headers=headers,
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=20, context=ssl.create_default_context()) as resp:
+            result = _safe_json(resp) or {}
+    except urllib.error.HTTPError as exc:
+        raw = exc.read().decode("utf-8", "replace")
+        try:
+            payload = json.loads(raw)
+        except Exception:
+            payload = {}
+        if exc.code == 409 or str(payload.get("code") or "") == "FREE_REWARD_VERIFICATION_REQUIRED":
+            return {"kind": "failed", "message": "Loomy 要求人机安全验证，请在 Loomy 客户端或网页完成今日签到"}
+        return {"kind": "failed", "message": str(payload.get("error") or payload.get("message") or raw[:200] or ("HTTP %s" % exc.code))}
+    result_data = result.get("data") if isinstance(result.get("data"), dict) else {}
+    claimed = result_data.get("dailyCheckIn") if isinstance(result_data.get("dailyCheckIn"), dict) else {}
+    if result.get("success") and claimed.get("status") == "claimed":
+        return {"kind": "claimed", "credit": claimed.get("amount") or check.get("amount") or 0, "message": "领取成功"}
+    return {"kind": "failed", "message": str(result.get("error") or result.get("message") or "Loomy 签到失败")}
+
+
 def claim_checkin(provider):
-    if provider not in ("minimax", "trae"):
+    if provider not in ("minimax", "trae", "loomy"):
         return {"ok": False, "error": "当前渠道暂不支持一键领取"}
     accounts = [a for a in channel_cfg(provider).get("accounts", []) if isinstance(a, dict) and a.get("enabled", True) and a.get("token")]
     if not accounts:
@@ -1208,7 +1265,12 @@ def claim_checkin(provider):
     results = []
     for account in accounts:
         try:
-            row = _minimax_checkin_account(account) if provider == "minimax" else _trae_checkin_account(account)
+            if provider == "minimax":
+                row = _minimax_checkin_account(account)
+            elif provider == "trae":
+                row = _trae_checkin_account(account)
+            else:
+                row = _loomy_checkin_account(account)
         except Exception as exc:
             row = {"kind": "failed", "message": str(exc)}
         results.append({"id": account.get("id"), "name": account.get("name") or account.get("id"), **row})

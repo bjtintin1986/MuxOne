@@ -1,7 +1,7 @@
 {
-  "version": "1.4.7",
+  "version": "1.4.8",
   "channel": "release",
-  "notes": "MuxOne 1.4.7: sync live model catalogs, including per-model TRAE multipliers, into the DSH MuxOne provider config on startup.",
+  "notes": "MuxOne 1.4.8: Loomy daily points claim, compact M token figures in the dashboard, and complete SCNet quota totals in the channel card.",
   "files": [
     "muxone_server.py",
     "muxone_providers.py",

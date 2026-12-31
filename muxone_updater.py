@@ -1,7 +1,7 @@
 """Update helpers for MuxOne.
 
-The public release channel is the MuxOne GitHub repository.  Set
-MUXONE_UPDATE_BASE to a self-hosted mirror URL to override it.
+Domestic mirrors (CNB, GitCode, Gitee) are checked before GitHub.  Set
+MUXONE_UPDATE_BASE to a self-hosted mirror URL to override all sources.
 """
 import base64
 import json
@@ -15,11 +15,18 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 GITHUB_RAW = "https://raw.githubusercontent.com/bjtintin1986/MuxOne/main/"
 GITHUB_API = "https://api.github.com/repos/bjtintin1986/MuxOne/contents/"
+GITCODE_API = "https://api.gitcode.com/api/v5/repos/tintin1986/MuxOne/contents/"
+RELEASE_SOURCES = [
+    ("CNB", "https://cnb.cool/tintin1986/MuxOne/-/git/raw/main/"),
+    ("GitCode", "https://raw.gitcode.com/tintin1986/MuxOne/raw/main/"),
+    ("Gitee", "https://gitee.com/tintin1986/MuxOne/raw/main/"),
+    ("GitHub", GITHUB_RAW),
+]
 UA = "MuxOne-updater"
 
 
 def _get(url, timeout=20):
-    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/json"})
+    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "*/*"})
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         return resp.read()
 
@@ -30,6 +37,13 @@ def _decode_content(payload):
     raise ValueError("not base64 content")
 
 
+def _source_url(base, rel):
+    url = base + rel
+    if "raw.gitcode.com" in base:
+        url += "?inline=false"
+    return url
+
+
 def _fetch(rel):
     base = os.environ.get("MUXONE_UPDATE_BASE")
     errors = []
@@ -37,15 +51,17 @@ def _fetch(rel):
         try:
             return _get(base.rstrip("/") + "/" + rel)
         except Exception as exc:
-            errors.append(str(exc))
-    try:
-        return _get(GITHUB_RAW + rel)
-    except Exception as exc:
-        errors.append(str(exc))
-    try:
-        return _decode_content(json.loads(_get(GITHUB_API + rel + "?ref=main").decode("utf-8", "replace")))
-    except Exception as exc:
-        errors.append(str(exc))
+            errors.append("mirror: %s" % exc)
+    for name, source in RELEASE_SOURCES:
+        try:
+            return _get(_source_url(source, rel))
+        except Exception as exc:
+            errors.append("%s: %s" % (name, exc))
+    for name, api in (("GitCode API", GITCODE_API), ("GitHub API", GITHUB_API)):
+        try:
+            return _decode_content(json.loads(_get(api + rel + "?ref=main").decode("utf-8", "replace")))
+        except Exception as exc:
+            errors.append("%s: %s" % (name, exc))
     raise RuntimeError("cannot fetch %s: %s" % (rel, "; ".join(errors)))
 
 
@@ -66,19 +82,21 @@ def fetch_manifest():
     base = os.environ.get("MUXONE_UPDATE_BASE")
     urls = []
     if base:
-        urls.append(base.rstrip("/") + "/version.json")
-    urls.append(GITHUB_RAW + "version.json")
-    urls.append(GITHUB_API + "version.json?ref=main")
-    for url in urls:
+        urls.append(("mirror", base.rstrip("/") + "/version.json", False))
+    for name, source in RELEASE_SOURCES:
+        urls.append((name, _source_url(source, "version.json"), False))
+    urls.append(("GitCode API", GITCODE_API + "version.json?ref=main", True))
+    urls.append(("GitHub API", GITHUB_API + "version.json?ref=main", True))
+    for name, url, encoded in urls:
         try:
             raw = _get(url)
-            if "api.github.com" in url:
+            if encoded:
                 raw = _decode_content(json.loads(raw.decode("utf-8", "replace")))
             data = json.loads(raw.decode("utf-8", "replace"))
             if isinstance(data, dict) and data.get("version"):
                 return data
         except Exception as exc:
-            seen.append(str(exc))
+            seen.append("%s: %s" % (name, exc))
     raise RuntimeError("cannot read update manifest: " + "; ".join(seen))
 
 

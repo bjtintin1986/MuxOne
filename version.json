@@ -1,7 +1,7 @@
 {
-  "version": "1.5.2",
+  "version": "1.5.3",
   "channel": "release",
-  "notes": "MuxOne 1.5.2: DuMate browser login recovers automatically when the login browser is closed or stale.",
+  "notes": "MuxOne 1.5.3: TRAE model multipliers now use the OFM-compatible parser and refresh expired tokens.",
   "files": [
     "muxone_server.py",
     "muxone_providers.py",

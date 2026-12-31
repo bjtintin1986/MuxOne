@@ -960,50 +960,87 @@ def _trae_headers(account, stream=False, referer=None):
     }
 
 
+def _trae_bool(value):
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)):
+        return bool(value)
+    if isinstance(value, str):
+        text = value.strip().lower()
+        if text in ("1", "true", "yes", "on"):
+            return True
+        if text in ("0", "false", "no", "off", ""):
+            return False
+    return None
+
+
+def _trae_number(value):
+    try:
+        number = float(value)
+    except Exception:
+        return None
+    return number
+
+
+def _trae_json_object(value):
+    if isinstance(value, dict):
+        return value
+    if isinstance(value, str) and value:
+        try:
+            parsed = json.loads(value)
+        except Exception:
+            return None
+        return parsed if isinstance(parsed, dict) else None
+    return None
+
+
 def _trae_credit_info(entry):
     raw = entry.get("display_contact_config")
-    if not isinstance(raw, str) or not raw:
-        return None, None
-    try:
-        config = json.loads(raw)
-    except Exception:
-        return None, None
+    if raw is None:
+        raw = entry.get("DisplayContactConfig")
+    config = _trae_json_object(raw)
     if not isinstance(config, dict):
         return None, None
     rate_record = config.get("consumption_rate")
-    if not isinstance(rate_record, dict) or rate_record.get("enable") is False:
+    if rate_record is None:
+        rate_record = config.get("ConsumptionRate")
+    if not isinstance(rate_record, dict) or _trae_bool(rate_record.get("enable") if "enable" in rate_record else rate_record.get("Enable")) is False:
         return None, None
     data = rate_record.get("data")
+    if data is None:
+        data = rate_record.get("Data")
     if not isinstance(data, dict):
         return None, None
-    try:
-        rate = float(data.get("rate"))
-    except Exception:
-        return None, None
-    if rate < 0:
+    rate = _trae_number(data.get("rate") if "rate" in data else data.get("Rate"))
+    if rate is None or rate < 0:
         return None, None
     original = None
     discount = config.get("activity_discount")
-    if isinstance(discount, dict) and discount.get("enable") is not False:
+    if discount is None:
+        discount = config.get("ActivityDiscount")
+    if isinstance(discount, dict) and _trae_bool(discount.get("enable") if "enable" in discount else discount.get("Enable")) is not False:
         discount_data = discount.get("data")
+        if discount_data is None:
+            discount_data = discount.get("Data")
         if isinstance(discount_data, dict):
             current = discount_data.get("current")
+            if current is None:
+                current = discount_data.get("Current")
             if isinstance(current, dict):
-                kind = str(current.get("discount_type") or "").strip().lower()
+                kind = str(current.get("discount_type") or current.get("discountType") or "").strip().lower()
                 if kind and kind != "none":
-                    try:
-                        before = float(current.get("before_consumption_rate"))
-                        after = current.get("consumption_rate")
-                        after = float(after) if after is not None else rate
-                    except Exception:
-                        before = 0
+                    before = _trae_number(current.get("before_consumption_rate") if "before_consumption_rate" in current else current.get("beforeConsumptionRate"))
+                    after = current.get("consumption_rate") if "consumption_rate" in current else current.get("consumptionRate")
+                    after = _trae_number(after)
+                    if after is None:
                         after = rate
-                    if before > 0 and before > after:
+                    if before is not None and before > 0 and before > after:
                         ends = None
                         for value in discount_data.values():
                             if isinstance(value, dict):
-                                end = value.get("end_at") or value.get("endAt")
-                                if isinstance(end, (int, float)) and end > 0:
+                                end = value.get("end_at") if "end_at" in value else value.get("endAt")
+                                end = _trae_number(end)
+                                if end is not None and end > 0:
                                     ends = end
                                     break
                         if ends is None or ends > time.time():
@@ -1034,17 +1071,25 @@ def _trae_model_catalog(account):
         "ab_force_vids": "",
         "ab_autotest_advanced_mode": 0,
     }
-    req = urllib.request.Request(
-        TRAE_API + "/api/ide/v1/batch_get_detail_param",
-        data=json.dumps(body).encode("utf-8"),
-        headers=_trae_headers(account, stream=False, referer="https://trae-api-cn.mchost.guru/api/ide/v1/batch_get_detail_param"),
-        method="POST",
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=20, context=ssl.create_default_context()) as resp:
-            payload = _safe_json(resp) or {}
-    except Exception:
-        return []
+    url = TRAE_API + "/api/ide/v1/batch_get_detail_param"
+    payload = {}
+    for attempt in range(2):
+        req = urllib.request.Request(
+            url,
+            data=json.dumps(body).encode("utf-8"),
+            headers=_trae_headers(account, stream=False, referer=url),
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=20, context=ssl.create_default_context()) as resp:
+                payload = _safe_json(resp) or {}
+            break
+        except urllib.error.HTTPError as exc:
+            if exc.code == 401 and attempt == 0 and _trae_refresh(account):
+                continue
+            return []
+        except Exception:
+            return []
     groups = payload.get("function_configs") if isinstance(payload, dict) else None
     if not isinstance(groups, list) and isinstance(payload, dict):
         data = payload.get("data")

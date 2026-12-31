@@ -103,6 +103,32 @@ window.__ModuleLoader__.load({
 
       useEffect(() => { void loadAccounts(); }, [loadAccounts]);
 
+      useEffect(() => {
+        if (!login) return undefined;
+        let cancelled = false;
+        const timer = setInterval(async () => {
+          try {
+            const payload = await apiJson(`/login/status?provider=${encodeURIComponent(channel.id)}`, { headers: { accept: "application/json" } });
+            if (cancelled) return;
+            if (payload.state === "done") {
+              setLogin(null);
+              setMsg("登录成功，账号已加入");
+              await loadAccounts();
+              await onChanged();
+            } else if (payload.state === "error") {
+              setLogin(null);
+              setMsg(payload.error || "登录失败");
+            }
+          } catch (err) {
+            if (!cancelled) setMsg(`检查登录状态失败：${err.message}`);
+          }
+        }, 2500);
+        return () => {
+          cancelled = true;
+          clearInterval(timer);
+        };
+      }, [login, channel.id, loadAccounts, onChanged]);
+
       const addAccount = async () => {
         if (!token.trim()) { setMsg("请先粘贴 Key / token"); return; }
         setBusy("add");
@@ -170,6 +196,7 @@ window.__ModuleLoader__.load({
             body: JSON.stringify({ provider: channel.id }),
           });
           setLogin(payload);
+          if (payload.verificationUri) window.open(payload.verificationUri, "_blank", "noopener,noreferrer");
         } catch (err) {
           setMsg(`发起登录失败：${err.message}`);
         } finally {
@@ -212,7 +239,7 @@ window.__ModuleLoader__.load({
         list,
         channel.id === "minimax" ? h(React.Fragment, null,
           h("div", { className: "mxo_form" },
-            h("button", { type: "button", className: "mxo_btn primary", disabled: busy === "login", onClick: startLogin }, busy === "login" ? "生成中…" : "设备码登录"),
+            h("button", { type: "button", className: "mxo_btn primary", disabled: busy === "login", onClick: startLogin }, busy === "login" ? "生成中…" : "打开浏览器登录"),
             login ? h("button", { type: "button", className: "mxo_btn", onClick: refreshLogin }, "检查登录状态") : null,
           ),
           login ? h("div", { className: "mxo_login" },
@@ -221,11 +248,17 @@ window.__ModuleLoader__.load({
             h("div", { className: "mxo_hint" }, "授权完成后点击「检查登录状态」。"),
           ) : null,
         ) : null,
-        channel.id === "scnet" ? h("p", { className: "mxo_hint" }, "SCNet 可直接粘贴 API Key；或在 scnet.cn 登录后创建 API Key。") : null,
+        channel.id === "scnet" ? h(React.Fragment, null,
+          h("div", { className: "mxo_form" },
+            h("button", { type: "button", className: "mxo_btn primary", disabled: busy === "login", onClick: startLogin }, busy === "login" ? "打开中…" : "打开浏览器登录"),
+          ),
+          login ? h("div", { className: "mxo_login" }, "浏览器已打开，请在窗口里完成 SCNet 登录；登录成功后会自动添加账号。") : null,
+          h("p", { className: "mxo_hint" }, "如果浏览器登录不可用，也可以直接粘贴 SCNet API Key。"),
+        ) : null,
         h("div", { className: "mxo_form" },
           h("input", { className: "mxo_input", placeholder: channel.id === "scnet" ? "粘贴 SCNet API Key" : "粘贴 access token", value: token, onChange: (e) => setToken(e.target.value), autoComplete: "off" }),
           h("input", { className: "mxo_input", placeholder: "账号名称（可选）", value: name, onChange: (e) => setName(e.target.value) }),
-          h("button", { type: "button", className: "mxo_btn primary", disabled: busy === "add", onClick: addAccount }, busy === "add" ? "添加中…" : "添加账号"),
+          h("button", { type: "button", className: "mxo_btn primary", disabled: busy === "add", onClick: addAccount }, busy === "add" ? "保存中…" : "保存账号"),
         ),
         msg ? h("p", { className: "mxo_msg" }, msg) : null,
       );

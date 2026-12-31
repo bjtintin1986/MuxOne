@@ -110,9 +110,9 @@ FALLBACK_MODELS = {
 }
 
 TRAE_CHANNELS = [
-    "solo_agent", "solo_work_lite", "solo_agent_remote", "solo_work_remote", "solo_agent_lite",
-    "chat_v3", "builder_v3", "solo_coder", "solo_design_lite", "solo_design_remote",
-    "git_ai", "code_reviewer", "code_review_summary", "multimodal", "system_diagnosis",
+    "personal_assistant", "assistant", "solo_agent", "solo_agent_lite", "solo_coder",
+    "solo_agent_remote", "solo_work_lite", "solo_work_remote", "solo_design_lite",
+    "solo_design_remote", "builder",
 ]
 
 TRAE_API = "https://trae-api-cn.mchost.guru"
@@ -960,51 +960,134 @@ def _trae_headers(account, stream=False, referer=None):
     }
 
 
+def _trae_credit_info(entry):
+    raw = entry.get("display_contact_config")
+    if not isinstance(raw, str) or not raw:
+        return None, None
+    try:
+        config = json.loads(raw)
+    except Exception:
+        return None, None
+    if not isinstance(config, dict):
+        return None, None
+    rate_record = config.get("consumption_rate")
+    if not isinstance(rate_record, dict) or rate_record.get("enable") is False:
+        return None, None
+    data = rate_record.get("data")
+    if not isinstance(data, dict):
+        return None, None
+    try:
+        rate = float(data.get("rate"))
+    except Exception:
+        return None, None
+    if rate < 0:
+        return None, None
+    original = None
+    discount = config.get("activity_discount")
+    if isinstance(discount, dict) and discount.get("enable") is not False:
+        discount_data = discount.get("data")
+        if isinstance(discount_data, dict):
+            current = discount_data.get("current")
+            if isinstance(current, dict):
+                kind = str(current.get("discount_type") or "").strip().lower()
+                if kind and kind != "none":
+                    try:
+                        before = float(current.get("before_consumption_rate"))
+                        after = current.get("consumption_rate")
+                        after = float(after) if after is not None else rate
+                    except Exception:
+                        before = 0
+                        after = rate
+                    if before > 0 and before > after:
+                        ends = None
+                        for value in discount_data.values():
+                            if isinstance(value, dict):
+                                end = value.get("end_at") or value.get("endAt")
+                                if isinstance(end, (int, float)) and end > 0:
+                                    ends = end
+                                    break
+                        if ends is None or ends > time.time():
+                            original = before
+    return rate, original
+
+
+def _trae_model_display_name(entry, name):
+    rate, original = _trae_credit_info(entry)
+    if rate is None:
+        return name
+    current = "免费" if rate == 0 else "x%s" % ("%g" % rate)
+    if original is not None and original > rate:
+        return "%s · x%s→%s" % (name, "%g" % original, current)
+    return "%s · %s" % (name, current)
+
+
 def _trae_model_catalog(account):
     token = account.get("token") or ""
     if not token:
         return []
+    body = {
+        "functions": TRAE_CHANNELS,
+        "agent_type": "",
+        "current_config_info": {"config_name": "", "is_custom_model": False},
+        "mode_type": 0,
+        "access_type": 1,
+        "ab_force_vids": "",
+        "ab_autotest_advanced_mode": 0,
+    }
     req = urllib.request.Request(
         TRAE_API + "/api/ide/v1/batch_get_detail_param",
-        data=json.dumps({"functions": TRAE_CHANNELS}).encode("utf-8"),
+        data=json.dumps(body).encode("utf-8"),
         headers=_trae_headers(account, stream=False, referer="https://trae-api-cn.mchost.guru/api/ide/v1/batch_get_detail_param"),
         method="POST",
     )
     try:
-        with urllib.request.urlopen(req, timeout=10, context=ssl.create_default_context()) as resp:
+        with urllib.request.urlopen(req, timeout=20, context=ssl.create_default_context()) as resp:
             payload = _safe_json(resp) or {}
     except Exception:
         return []
-    groups = payload.get("data") if isinstance(payload, dict) else []
+    groups = payload.get("function_configs") if isinstance(payload, dict) else None
+    if not isinstance(groups, list) and isinstance(payload, dict):
+        data = payload.get("data")
+        groups = data.get("function_configs") if isinstance(data, dict) else None
     if not isinstance(groups, list):
         return []
     out = {}
     for group in groups:
         if not isinstance(group, dict):
             continue
-        fn = group.get("function")
-        rows = group.get("models") if isinstance(group.get("models"), list) else group.get("list") if isinstance(group.get("list"), list) else []
+        fn = group.get("function") or group.get("Function") or ""
+        rows = group.get("config_info_list") or group.get("ConfigInfoList") or []
         for row in rows:
             if not isinstance(row, dict):
                 continue
-            mid = row.get("id") or row.get("name")
+            mid = row.get("config_name") or row.get("ConfigName")
             if not mid:
                 continue
             if row.get("usage") is not None and row.get("usage") != "chat_completion":
                 continue
             if row.get("config_switch") is False or row.get("is_invisible_to_user") is True:
                 continue
+            display = row.get("display_config") if isinstance(row.get("display_config"), dict) else {}
+            base_name = str(display.get("display_name") or mid)
+            rate, original = _trae_credit_info(row)
             context = row.get("context_window")
             try:
                 context = int(context) if context else None
             except Exception:
                 context = None
-            out[str(mid)] = {
+            item = {
                 "id": str(mid),
-                "name": str(row.get("display_name") or mid),
+                "name": _trae_model_display_name(row, base_name),
                 "contextWindow": min(context, 200000) if context else None,
                 "function": fn or "solo_work_lite",
             }
+            if rate is not None:
+                item["creditsRate"] = rate
+            if original is not None:
+                item["originalCreditsRate"] = original
+            existing = out.get(str(mid))
+            if existing is None or (not existing.get("function") and fn):
+                out[str(mid)] = item
     return list(out.values())
 
 
@@ -1651,7 +1734,7 @@ def build_models(include_unconnected=False):
         has_account = any(a.get("enabled", True) and a.get("token") for a in cfg.get("accounts") or [])
         if not include_unconnected and not has_account:
             continue
-        items = provider_models(provider, fetch=False)
+        items = provider_models(provider, fetch=True)
         for item in items:
             raw = item.get("id")
             if not raw:
@@ -1678,7 +1761,7 @@ def channel_summaries():
         cfg = channel_cfg(provider)
         accounts = cfg.get("accounts") or []
         connected = sum(1 for a in accounts if a.get("enabled", True) and a.get("token"))
-        model_items = provider_models(provider, fetch=False)
+        model_items = provider_models(provider, fetch=True)
         out.append({
             "id": provider,
             "name": meta["name"],

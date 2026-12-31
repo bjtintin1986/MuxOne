@@ -1,7 +1,7 @@
 {
-  "version": "1.4.3",
+  "version": "1.4.4",
   "channel": "release",
-  "notes": "MuxOne 1.4.3: unified browser login, clickable model list, and expandable quota center.",
+  "notes": "MuxOne 1.4.4: TRAE model multipliers now follow the live DSH model catalog.",
   "files": [
     "muxone_server.py",
     "muxone_providers.py",

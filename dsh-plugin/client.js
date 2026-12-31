@@ -483,7 +483,7 @@ window.__ModuleLoader__.load({
             catch (err) { setMsg(`刷新余额失败：${err.message}`); }
             finally { setBusy(""); }
           } }, busy === "refresh" ? "刷新中…" : "刷新余额"),
-          h("button", { type: "button", className: "mxo_ch_tbtn", disabled: !!busy || !["minimax", "trae"].includes(channel.id), title: ["minimax", "trae"].includes(channel.id) ? "一键领取当前渠道所有账号的每日奖励" : "当前渠道暂不支持一键领取", onClick: () => { void claimAll(); } }, busy === "claim" ? "领取中…" : "一键领取"),
+          h("button", { type: "button", className: "mxo_ch_tbtn", disabled: !!busy || !["minimax", "trae", "scnet"].includes(channel.id), title: ["minimax", "trae", "scnet"].includes(channel.id) ? "一键领取当前渠道所有账号的每日奖励" : "当前渠道暂不支持一键领取", onClick: () => { void claimAll(); } }, busy === "claim" ? "领取中…" : "一键领取"),
           h("span", { className: "mxo_ch_dd" }, `▾ 账号 (${accounts ? accounts.length : 0})`),
           h("button", { type: "button", className: "mxo_ch_dd mxo_ch_ddbtn", onClick: () => { void loadModels(); } }, showModels ? "▾ 模型" : "▸ 模型"),
         ),

@@ -28,7 +28,7 @@ import muxone_updater as updater
 import muxone_usage as usage_stats
 import muxone_balances as balances
 
-VERSION = "1.4.5"
+VERSION = "1.4.6"
 ROOT = Path(__file__).resolve().parent
 ACCOUNTS_DIR = ROOT / "accounts"
 SCNET_PATH = ACCOUNTS_DIR / "scnet-keys.json"
@@ -192,6 +192,12 @@ def _console_request(cookie, method, path, body=None):
     req = urllib.request.Request(SCNET_CONSOLE + path, data=data, headers=headers, method=method)
     with urllib.request.urlopen(req, timeout=20) as resp:
         payload = json.loads(resp.read().decode("utf-8", "replace"))
+    if isinstance(payload, dict):
+        code = payload.get("code")
+        if code is not None and str(code) not in ("0", "200"):
+            error = RuntimeError(str(payload.get("msg") or ("SCNet code=" + str(code))))
+            error.code = str(code)
+            raise error
     if isinstance(payload, dict) and "data" in payload and ("code" in payload or "msg" in payload):
         return payload["data"]
     return payload
@@ -249,6 +255,101 @@ def scnet_quota():
         }
     except Exception as exc:
         return {"ok": False, "error": str(exc)}
+
+
+SCNET_CHECKIN_ACTIVITY = "8pL1aTrZ"
+
+
+def _scnet_pick_daily_activity(rows):
+    if not isinstance(rows, list):
+        return None
+    for row in rows:
+        if isinstance(row, dict) and str(row.get("marketActivityId") or "") == SCNET_CHECKIN_ACTIVITY:
+            return row
+
+    def label(row):
+        return "%s %s" % (row.get("activityName") or "", row.get("activityGoals") or "")
+
+    for row in rows:
+        if isinstance(row, dict):
+            text = label(row)
+            if "每日" in text and "token" in text.lower():
+                return row
+    for row in rows:
+        if isinstance(row, dict) and "3000" in label(row):
+            return row
+    return None
+
+
+def _scnet_checkin(cookie):
+    data = _console_request(
+        cookie,
+        "POST",
+        "/acx/operation/market/activity/published/list",
+        {"activityType": "clientActivity", "status": "enable", "page": 1, "size": 20},
+    )
+    activity = _scnet_pick_daily_activity(_console_list(data))
+    if not activity:
+        return {"kind": "failed", "message": "未找到可领取的每日 Token 活动"}
+    activity_code = str(activity.get("marketActivityId") or "")
+    activity_name = str(activity.get("activityName") or "")
+    status = None
+    try:
+        info = _console_request(
+            cookie,
+            "POST",
+            "/acx/market/coupon/redeem-status",
+            {"activityCode": activity_code},
+        )
+        if isinstance(info, dict):
+            status = info.get("status")
+    except Exception:
+        status = None
+    if str(status) == "20":
+        return {"kind": "already", "message": "今日已领取", "activity": activity_name}
+    try:
+        _console_request(
+            cookie,
+            "POST",
+            "/acx/market/coupon/claim-and-redeem",
+            {"activityCode": activity_code},
+        )
+        return {"kind": "claimed", "message": "领取成功", "activity": activity_name}
+    except Exception as exc:
+        message = str(exc)
+        if getattr(exc, "code", None) == "1001" or any(word in message for word in ("已领", "已试用", "已领取")):
+            return {"kind": "already", "message": "今日已领取", "activity": activity_name}
+        return {"kind": "failed", "message": message}
+
+
+def scnet_claim():
+    session = _read_json(SCNET_SESSION_PATH, {})
+    cookie = (session or {}).get("cookie") if isinstance(session, dict) else ""
+    if not cookie:
+        return {"ok": False, "error": "尚未绑定 SCNet 控制台会话，请先在 DSH 面板完成浏览器登录"}
+    try:
+        row = _scnet_checkin(cookie)
+    except Exception as exc:
+        row = {"kind": "failed", "message": str(exc)}
+    kind = row.get("kind")
+    if kind == "failed":
+        return {"ok": False, "error": row.get("message") or "SCNet 领取失败"}
+    return {
+        "ok": True,
+        "provider": "scnet",
+        "claimed": 1 if kind == "claimed" else 0,
+        "already": 1 if kind == "already" else 0,
+        "failed": 0,
+        "results": [
+            {
+                "id": "scnet-session",
+                "name": "SCNet",
+                "kind": kind,
+                "message": row.get("message") or "",
+                "activity": row.get("activity") or "",
+            }
+        ],
+    }
 
 
 def scnet_model_list():
@@ -632,7 +733,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.channels_settings(body)
         if path == "/api/channels/claim":
             provider = body.get("provider")
-            result = mp.claim_checkin(provider)
+            result = scnet_claim() if provider == "scnet" else mp.claim_checkin(provider)
             return self.send_json(200 if result.get("ok") else 400, result)
         if path == "/api/channels/login/start":
             provider = body.get("provider")

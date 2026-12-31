@@ -432,6 +432,7 @@ window.__ModuleLoader__.load({
         return h("div", { className: "mxo_ch_manage", style: { marginLeft: "50px" } },
           h("div", { className: "mxo_ch_toolbar" },
             h("span", { className: "mxo_ch_dd" }, "本机 DuMate 桌面端 · 自动读取登录"),
+            h("button", { type: "button", className: "mxo_ch_tbtn", disabled: !!busy, onClick: () => { void claimAll(); } }, busy === "claim" ? "领取中…" : "每日领取"),
             h("button", { type: "button", className: "mxo_ch_tbtn", disabled: !!busy, onClick: () => { void loadModels(); } }, showModels ? "▾ 模型" : "▸ 模型"),
             h("button", { type: "button", className: "mxo_ch_tbtn", disabled: busy === "refresh", onClick: () => { void refreshLocalStatus(); } }, busy === "refresh" ? "刷新中…" : "刷新状态"),
           ),

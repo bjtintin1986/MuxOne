@@ -9,6 +9,7 @@ PROVIDER_DISPLAY = {
     "loomy": "Loomy (MuxOne)",
     "minimax": "MiniMax Code (MuxOne)",
     "scnet": "曙光 (MuxOne)",
+    "dumate": "DuMate (MuxOne)",
 }
 
 DEFAULT_LIMITS = {
@@ -16,6 +17,7 @@ DEFAULT_LIMITS = {
     "loomy": (200000, 32768),
     "minimax": (200000, 32768),
     "scnet": (1000000, 131072),
+    "dumate": (192000, 128000),
 }
 
 

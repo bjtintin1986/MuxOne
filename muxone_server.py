@@ -28,7 +28,7 @@ import muxone_updater as updater
 import muxone_usage as usage_stats
 import muxone_balances as balances
 
-VERSION = "1.4.6"
+VERSION = "1.4.7"
 ROOT = Path(__file__).resolve().parent
 ACCOUNTS_DIR = ROOT / "accounts"
 SCNET_PATH = ACCOUNTS_DIR / "scnet-keys.json"
@@ -1026,6 +1026,13 @@ class Handler(BaseHTTPRequestHandler):
         return self.send_json(503, {"error": {"message": "No available SCNet API key"}})
 
 
+def sync_dsh_models():
+    try:
+        import muxone_dsh_sync
+        muxone_dsh_sync.sync_models(all_models())
+    except Exception:
+        pass
+
 server_ref = [None]
 
 
@@ -1049,6 +1056,7 @@ def main():
         raise SystemExit("cannot bind http://%s:%s" % (args.host, args.port))
     server_ref[0] = httpd
     threading.Thread(target=auto_update_loop, daemon=True).start()
+    threading.Thread(target=sync_dsh_models, daemon=True).start()
     print("MuxOne %s listening on http://%s:%s" % (VERSION, args.host, args.port), flush=True)
     try:
         httpd.serve_forever()

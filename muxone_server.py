@@ -28,7 +28,7 @@ import muxone_updater as updater
 import muxone_usage as usage_stats
 import muxone_balances as balances
 
-VERSION = "1.4.4"
+VERSION = "1.4.5"
 ROOT = Path(__file__).resolve().parent
 ACCOUNTS_DIR = ROOT / "accounts"
 SCNET_PATH = ACCOUNTS_DIR / "scnet-keys.json"
@@ -630,6 +630,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.channels_account(body)
         if path == "/api/channels/settings":
             return self.channels_settings(body)
+        if path == "/api/channels/claim":
+            provider = body.get("provider")
+            result = mp.claim_checkin(provider)
+            return self.send_json(200 if result.get("ok") else 400, result)
         if path == "/api/channels/login/start":
             provider = body.get("provider")
             if provider == "minimax":

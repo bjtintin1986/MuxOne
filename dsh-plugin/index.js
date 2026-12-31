@@ -1,5 +1,17 @@
+import net from "node:net";
+import { spawn } from "node:child_process";
+import { existsSync, mkdirSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+
 const API_PREFIX = "/api/dsh-muxone";
 const GATEWAY = "http://127.0.0.1:8792";
+const SCNET_ORIGIN = "https://www.scnet.cn";
+const CONSOLE_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36";
+const SCNET_PROFILE_DIR = join(homedir(), ".dsh", "muxone-scnet-browser-profile");
+
+let scnetLogin = { state: "idle", error: "" };
+let scnetLoginChild = null;
 
 function readBody(req) {
   return new Promise((resolve) => {
@@ -38,6 +50,219 @@ async function gatewayJson(path, options) {
   return { status: response.status, payload };
 }
 
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function findBrowser() {
+  const local = process.env.LOCALAPPDATA || join(homedir(), "AppData", "Local");
+  const candidates = [
+    process.env.DSH_MUXONE_BROWSER,
+    join(process.env.ProgramFiles || "C:\\Program Files", "Microsoft", "Edge", "Application", "msedge.exe"),
+    join(process.env["ProgramFiles(x86)"] || "C:\\Program Files (x86)", "Microsoft", "Edge", "Application", "msedge.exe"),
+    join(process.env.ProgramFiles || "C:\\Program Files", "Google", "Chrome", "Application", "chrome.exe"),
+    join(process.env["ProgramFiles(x86)"] || "C:\\Program Files (x86)", "Google", "Chrome", "Application", "chrome.exe"),
+    join(local, "Google", "Chrome", "Application", "chrome.exe"),
+  ];
+  return candidates.filter(Boolean).find((p) => existsSync(p)) || "";
+}
+
+function freeTcpPort() {
+  return new Promise((resolve, reject) => {
+    const server = net.createServer();
+    server.on("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      const port = server.address().port;
+      server.close(() => resolve(port));
+    });
+  });
+}
+
+function cdpCommand(wsUrl, method, params = {}) {
+  return new Promise((resolve, reject) => {
+    const ws = new WebSocket(wsUrl);
+    const timer = setTimeout(() => {
+      try {
+        ws.close();
+      } catch {}
+      reject(new Error("CDP timeout"));
+    }, 6000);
+    ws.addEventListener("open", () => ws.send(JSON.stringify({ id: 1, method, params })));
+    ws.addEventListener("message", (event) => {
+      try {
+        const msg = JSON.parse(typeof event.data === "string" ? event.data : String(event.data));
+        if (msg.id === 1) {
+          clearTimeout(timer);
+          try {
+            ws.close();
+          } catch {}
+          if (msg.error) reject(new Error(msg.error.message || "CDP error"));
+          else resolve(msg.result || {});
+        }
+      } catch {}
+    });
+    ws.addEventListener("error", () => {
+      clearTimeout(timer);
+      reject(new Error("CDP connection failed"));
+    });
+  });
+}
+
+function listOf(data) {
+  if (Array.isArray(data)) return data;
+  if (!data || typeof data !== "object") return [];
+  for (const key of ["records", "list", "data", "rows", "items"]) {
+    if (Array.isArray(data[key])) return data[key];
+  }
+  return [];
+}
+
+async function consoleRequest(session, method, path, body, timeoutMs = 20000) {
+  const headers = {
+    "user-agent": CONSOLE_UA,
+    accept: "application/json, text/plain, */*",
+    referer: `${SCNET_ORIGIN}/ui/console/index.html`,
+    version: "2.9.2",
+    cookie: session.cookie || "",
+  };
+  if (session.token) headers.token = session.token;
+  let payload;
+  if (method === "POST") {
+    headers["content-type"] = "application/json";
+    payload = JSON.stringify(body || {});
+  }
+  const res = await fetch(`${SCNET_ORIGIN}${path}`, {
+    method,
+    headers,
+    body: payload,
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  let data = null;
+  try {
+    data = await res.json();
+  } catch {
+    data = null;
+  }
+  if (!res.ok) throw new Error(`SCNet HTTP ${res.status}`);
+  if (data && data.code !== undefined && String(data.code) !== "0") {
+    throw new Error(String(data.msg || `SCNet code=${data.code}`));
+  }
+  return data ? data.data : null;
+}
+
+async function createKeyFromBrowserSession(session) {
+  const info = await consoleRequest(session, "GET", "/acx/user/accounts/account-user-info");
+  const rows = listOf(info);
+  const user = rows[0] || {};
+  const result = await consoleRequest(session, "POST", "/acx/llm/api-key/create", {
+    createUser: user.userId,
+    apiKeyName: `MuxOne ${new Date().toLocaleString("zh-CN", { hour12: false })}`,
+    serviceTypes: ["model"],
+    accessibleModelScope: "ALL",
+    accountId: user.acctId || user.accountId,
+    groupId: user.groupId,
+  });
+  const apiKey = String(result?.apiKey || result?.key || "");
+  if (!apiKey) throw new Error("SCNet did not return an API key");
+  return {
+    apiKey,
+    apiKeyId: String(result?.id || ""),
+    userName: String(user.userName || "SCNet"),
+    displayName: String(user.fullName || user.userName || "SCNet"),
+  };
+}
+
+async function pollScnetLogin(port, child) {
+  const started = Date.now();
+  while (Date.now() - started < 10 * 60 * 1000) {
+    await sleep(1200);
+    if (scnetLogin.state !== "waiting") return;
+    try {
+      const res = await fetch(`http://127.0.0.1:${port}/json/list`, { signal: AbortSignal.timeout(3000) });
+      if (!res.ok) continue;
+      const list = await res.json();
+      const page = list.find((item) => item.type === "page" && item.webSocketDebuggerUrl);
+      if (!page) continue;
+      let cookies = [];
+      try {
+        const result = await cdpCommand(page.webSocketDebuggerUrl, "Network.getAllCookies");
+        cookies = Array.isArray(result.cookies) ? result.cookies : [];
+      } catch {
+        continue;
+      }
+      const scnetCookies = cookies.filter((c) => String(c.domain || "").includes("scnet.cn"));
+      const cookie = scnetCookies.map((c) => `${c.name}=${c.value}`).join("; ");
+      if (!cookie.toLowerCase().includes("token=")) continue;
+      const session = { cookie, token: "" };
+      const info = await consoleRequest(session, "GET", "/acx/user/accounts/account-user-info");
+      if (!listOf(info).length) continue;
+      const created = await createKeyFromBrowserSession(session);
+      const added = await gatewayJson("/api/channels/accounts", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ provider: "scnet", action: "add", token: created.apiKey, name: created.displayName }),
+      });
+      if (added.status >= 400) throw new Error("SCNet API key created but MuxOne rejected it");
+      scnetLogin = { state: "done", error: "", name: created.displayName };
+      try {
+        child.kill();
+      } catch {}
+      return;
+    } catch (error) {
+      scnetLogin = { state: "error", error: String(error?.message || error) };
+      try {
+        child.kill();
+      } catch {}
+      return;
+    }
+  }
+  if (scnetLogin.state === "waiting") {
+    scnetLogin = { state: "error", error: "浏览器登录超时或已关闭" };
+    try {
+      child.kill();
+    } catch {}
+  }
+}
+
+async function startScnetLogin() {
+  if (scnetLogin.state === "waiting") {
+    return { ok: true, status: "waiting", state: "waiting" };
+  }
+  const browser = findBrowser();
+  if (!browser) {
+    scnetLogin = { state: "error", error: "未找到 Edge / Chrome 浏览器" };
+    return { ok: false, state: "error", error: scnetLogin.error };
+  }
+  try {
+    mkdirSync(SCNET_PROFILE_DIR, { recursive: true });
+    const port = await freeTcpPort();
+    const child = spawn(
+      browser,
+      [
+        `--remote-debugging-port=${port}`,
+        "--remote-allow-origins=*",
+        `--user-data-dir=${SCNET_PROFILE_DIR}`,
+        "--no-first-run",
+        "--no-default-browser-check",
+        `${SCNET_ORIGIN}/ui/console/index.html#/llm/free-credit`,
+      ],
+      { windowsHide: false, stdio: "ignore", detached: false },
+    );
+    scnetLoginChild = child;
+    scnetLogin = { state: "waiting", error: "" };
+    child.on("error", (error) => {
+      if (scnetLogin.state === "waiting") {
+        scnetLogin = { state: "error", error: `无法打开浏览器：${String(error?.message || error)}` };
+      }
+    });
+    pollScnetLogin(port, child);
+    return { ok: true, status: "waiting", state: "waiting" };
+  } catch (error) {
+    scnetLogin = { state: "error", error: `无法打开浏览器：${String(error?.message || error)}` };
+    return { ok: false, state: "error", error: scnetLogin.error };
+  }
+}
+
 function createHandler() {
   return async function handler(req, res) {
     const url = new URL(req.url ?? "/", "http://localhost");
@@ -54,6 +279,8 @@ function createHandler() {
         return send(res, status, payload);
       }
       if (method === "GET" && route === "/login/status") {
+        const provider = url.searchParams.get("provider");
+        if (provider === "scnet") return send(res, 200, { ok: true, ...scnetLogin });
         const { status, payload } = await gatewayJson("/api/channels/login/status" + url.search);
         return send(res, status, payload);
       }
@@ -68,6 +295,10 @@ function createHandler() {
       }
       if (method === "POST" && route === "/login/start") {
         const body = await readBody(req);
+        if (body.provider === "scnet") {
+          const result = await startScnetLogin();
+          return send(res, result.ok ? 200 : 500, result);
+        }
         const { status, payload } = await gatewayJson("/api/channels/login/start", {
           method: "POST",
           headers: { "content-type": "application/json" },

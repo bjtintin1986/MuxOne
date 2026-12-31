@@ -1,7 +1,7 @@
 {
-  "version": "1.5.1",
+  "version": "1.5.2",
   "channel": "release",
-  "notes": "MuxOne 1.5.1: DuMate browser login, direct cloud gateway fallback, gateway model discovery, and real model catalog.",
+  "notes": "MuxOne 1.5.2: DuMate browser login recovers automatically when the login browser is closed or stale.",
   "files": [
     "muxone_server.py",
     "muxone_providers.py",

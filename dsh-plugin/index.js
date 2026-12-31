@@ -27,6 +27,10 @@ const DUMATE_LOGIN_URL = "https://login.bce.baidu.com/";
 let dumateLogin = { state: "idle", error: "" };
 let dumateLoginChild = null;
 
+function dumateBrowserRunning() {
+  return Boolean(dumateLoginChild && dumateLoginChild.exitCode === null && !dumateLoginChild.killed);
+}
+
 function readBody(req) {
   return new Promise((resolve) => {
     let raw = "";
@@ -339,6 +343,10 @@ async function pollDumateLogin(port, child) {
   while (Date.now() - started < 10 * 60 * 1000) {
     await sleep(1200);
     if (dumateLogin.state !== "waiting") return;
+    if (child.exitCode !== null) {
+      dumateLogin = { state: "error", error: "浏览器窗口已关闭，请重新点击浏览器登录" };
+      return;
+    }
     try {
       const res = await fetch("http://127.0.0.1:" + port + "/json/list", { signal: AbortSignal.timeout(3000) });
       if (!res.ok) continue;
@@ -390,7 +398,8 @@ async function pollDumateLogin(port, child) {
 
 async function startDumateLogin() {
   if (dumateLogin.state === "waiting") {
-    return { ok: true, state: "waiting" };
+    if (dumateBrowserRunning()) return { ok: true, state: "waiting" };
+    dumateLogin = { state: "idle", error: "" };
   }
   const browser = findBrowser();
   if (!browser) {
@@ -406,6 +415,7 @@ async function startDumateLogin() {
         "--remote-debugging-port=" + port,
         "--remote-allow-origins=*",
         "--user-data-dir=" + DUMATE_PROFILE_DIR,
+        "--new-window",
         "--no-first-run",
         "--no-default-browser-check",
         DUMATE_LOGIN_URL,
@@ -417,6 +427,11 @@ async function startDumateLogin() {
     child.on("error", (error) => {
       if (dumateLogin.state === "waiting") {
         dumateLogin = { state: "error", error: "无法打开浏览器：" + String(error?.message || error) };
+      }
+    });
+    child.on("exit", () => {
+      if (dumateLogin.state === "waiting") {
+        dumateLogin = { state: "error", error: "浏览器窗口已关闭，请重新点击浏览器登录" };
       }
     });
     pollDumateLogin(port, child);

@@ -207,6 +207,7 @@ window.__ModuleLoader__.load({
     }
 
     function ChannelManage({ channel, balance, onChanged, onRefreshBalances }) {
+      const localChannel = Boolean(channel.local || channel.id === "teleagent" || channel.id === "freebuff");
       const [accounts, setAccounts] = useState(null);
       const [token, setToken] = useState("");
       const [name, setName] = useState("");
@@ -398,7 +399,7 @@ window.__ModuleLoader__.load({
           } else if (payload.state === "error") {
             setMsg(payload.error || "登录失败");
           } else {
-            setMsg(payload.state === "pending" ? "尚未授权，请先完成授权" : "");
+            setMsg(payload.message || (payload.state === "pending" ? "尚未授权，请先完成授权" : ""));
           }
         } catch (err) {
           setMsg(`检查登录状态失败：${err.message}`);
@@ -430,61 +431,12 @@ window.__ModuleLoader__.load({
         }
       };
 
-      if (channel.local) {
-        return h("div", { className: "mxo_ch_manage", style: { marginLeft: "50px" } },
-          h("div", { className: "mxo_ch_toolbar" },
-            h("span", { className: "mxo_ch_dd" }, "本地 sidecar · 自动读取本机登录态"),
-            h("button", { type: "button", className: "mxo_ch_tbtn", disabled: !!busy, onClick: () => { void loadModels(); } }, showModels ? "▾ 模型" : "▸ 模型"),
-          ),
-          h("p", { className: "mxo_hint" }, "由本机 sidecar 提供，无需填写 token；请先确认对应 sidecar 已启动。"),
-          showModels ? h("div", { className: "mxo_ch_models" },
-            models === null
-              ? h("p", { className: "mxo_ch_muted" }, "读取模型列表中…")
-              : models.length === 0
-                ? h("p", { className: "mxo_ch_muted" }, "没有可用模型。" )
-                : models.map((model) => h("div", { className: "mxo_ch_model", key: model.id },
-                    h("span", { className: "mxo_ch_model_name" }, model.name || model.id),
-                    h("span", { className: "mxo_ch_model_id" }, model.id),
-                  )),
-          ) : null,
-        );
-      }
-
-      if (channel.id === "dumate") {
-        const dumateLogging = login && login.state === "waiting";
-        return h("div", { className: "mxo_ch_manage", style: { marginLeft: "50px" } },
-          h("div", { className: "mxo_ch_toolbar" },
-            h("span", { className: "mxo_ch_dd" }, "百度千帆 DuMate · 本机 / 浏览器登录"),
-            h("button", { type: "button", className: "mxo_ch_tbtn", disabled: busy === "login" || dumateLogging, onClick: () => { void startLogin(); } }, busy === "login" || dumateLogging ? "浏览器登录中…" : "浏览器登录"),
-            h("button", { type: "button", className: "mxo_ch_tbtn", disabled: !!busy, onClick: () => { void claimAll(); } }, busy === "claim" ? "领取中…" : "每日领取"),
-            h("button", { type: "button", className: "mxo_ch_tbtn", disabled: !!busy, onClick: () => { void loadModels(); } }, showModels ? "▾ 模型" : "▸ 模型"),
-            h("button", { type: "button", className: "mxo_ch_tbtn", disabled: busy === "refresh", onClick: () => { void refreshLocalStatus(); } }, busy === "refresh" ? "刷新中…" : "刷新状态"),
-          ),
-          showModels ? h("div", { className: "mxo_ch_models" },
-            models === null
-              ? h("p", { className: "mxo_ch_muted" }, "读取模型列表中…")
-              : models.length === 0
-                ? h("p", { className: "mxo_ch_muted" }, "没有可用模型。")
-                : models.map((model) => h("div", { className: "mxo_ch_model", key: model.id },
-                    h("span", { className: "mxo_ch_model_name" }, model.name || model.id),
-                    h("span", { className: "mxo_ch_model_id" }, model.id),
-                  )),
-          ) : null,
-          login ? h("div", { className: "mxo_login" },
-            h("div", null, "已在独立浏览器中打开百度登录页。"),
-            h("div", { className: "mxo_hint" }, login.error || "完成百度账号登录后会自动校验并保存会话。"),
-          ) : null,
-          h("p", { className: "mxo_hint" }, channel.connected ? "已连接 DuMate：本机桌面端或浏览器会话可用，可直接使用 DuMate (MuxOne) 分组中的模型。" : "未检测到登录：可点击「浏览器登录」在独立浏览器中登录百度账号，无需安装 DuMate 桌面端。"),
-          msg ? h("p", { className: "mxo_ch_msg" }, msg) : null,
-        );
-      }
-
       const balanceByAccount = new Map((balance?.accounts || []).map((item) => [item.id, item]));
       const short = (value) => {
         const number = Number(value || 0);
         if (number >= 1e9) return `${(number / 1e9).toFixed(2)}B`;
         if (number >= 1e6) return `${(number / 1e6).toFixed(2)}M`;
-        if (number >= 1e3) return `${(number / 1e3).toFixed(1)}K`;
+        if (number >= 1e3) return `${(number / 1e3).toFixed(2)}K`;
         return number.toLocaleString("zh-CN", { maximumFractionDigits: 2 });
       };
       const full = (value) => Number(value || 0).toLocaleString("zh-CN", { maximumFractionDigits: 2 });
@@ -540,7 +492,7 @@ window.__ModuleLoader__.load({
 
       return h("div", { className: "mxo_ch_manage", style: { marginLeft: "50px" } },
         h("div", { className: "mxo_ch_toolbar" },
-          h("button", { type: "button", className: "mxo_ch_tbtn", disabled: busy === "login" || (login && login.state === "waiting"), onClick: () => { void startLogin(); } }, busy === "login" || (login && login.state === "waiting") ? "浏览器登录中…" : "添加账号"),
+          h("button", { type: "button", className: "mxo_ch_tbtn", disabled: busy === "login" || (login && ["waiting", "pending"].includes(login.state)), onClick: () => { void startLogin(); } }, busy === "login" || (login && ["waiting", "pending"].includes(login.state)) ? (localChannel ? "登录器中…" : "浏览器登录中…") : (localChannel ? "登录器" : "添加账号")),
           h("button", { type: "button", className: "mxo_ch_tbtn", disabled: true, title: "当前渠道暂不支持续期" }, "续期"),
           h("button", { type: "button", className: "mxo_ch_tbtn", disabled: busy === "refresh", onClick: async () => {
             setBusy("refresh");
@@ -549,7 +501,7 @@ window.__ModuleLoader__.load({
             catch (err) { setMsg(`刷新余额失败：${err.message}`); }
             finally { setBusy(""); }
           } }, busy === "refresh" ? "刷新中…" : "刷新余额"),
-          h("button", { type: "button", className: "mxo_ch_tbtn", disabled: !!busy || !["minimax", "trae", "scnet", "loomy"].includes(channel.id), title: ["minimax", "trae", "scnet", "loomy"].includes(channel.id) ? "一键领取当前渠道所有账号的每日奖励" : "当前渠道暂不支持一键领取", onClick: () => { void claimAll(); } }, busy === "claim" ? "领取中…" : "一键领取"),
+          h("button", { type: "button", className: "mxo_ch_tbtn", disabled: !!busy || !["minimax", "trae", "scnet", "loomy", "dumate"].includes(channel.id), title: ["minimax", "trae", "scnet", "loomy", "dumate"].includes(channel.id) ? "一键领取当前渠道所有账号的每日奖励" : "当前渠道暂不支持一键领取", onClick: () => { void claimAll(); } }, busy === "claim" ? "领取中…" : "一键领取"),
           h("span", { className: "mxo_ch_dd" }, `▾ 账号 (${accounts ? accounts.length : 0})`),
           h("button", { type: "button", className: "mxo_ch_dd mxo_ch_ddbtn", onClick: () => { void loadModels(); } }, showModels ? "▾ 模型" : "▸ 模型"),
         ),
@@ -566,6 +518,9 @@ window.__ModuleLoader__.load({
         login ? h("div", { className: "mxo_login" },
           login.userCode ? h("div", null, "验证码：", h("strong", null, login.userCode)) : null,
           (login.verificationUri || login.loginUrl) ? h("div", null, "打开链接登录：", h("a", { href: login.verificationUri || login.loginUrl, target: "_blank", rel: "noreferrer" }, login.verificationUri || login.loginUrl)) : null,
+          localChannel ? h("div", { className: "mxo_ch_toolbar" },
+            h("button", { type: "button", className: "mxo_ch_tbtn", disabled: !!busy, onClick: () => { void refreshLogin(); } }, "检查登录状态"),
+          ) : null,
           h("div", { className: "mxo_hint" }, login.message || "浏览器已打开，完成登录后会自动保存账号。"),
         ) : null,
         msg ? h("p", { className: "mxo_ch_msg" }, msg) : null,
@@ -609,14 +564,16 @@ window.__ModuleLoader__.load({
       const accounts = channel.accounts ?? 0;
       const connectedAccounts = channel.connectedAccounts ?? 0;
       const remain = Number(balance?.remain || 0);
+      const totalBalance = Number(balance?.total || 0);
+      const usedBalance = totalBalance > 0 ? Math.max(0, totalBalance - remain) : Number(balance?.used || 0);
       const unit = balance?.unit || "";
-      const unitLabel = unit === "Token" ? "额度" : "积分";
+      const unitLabel = unit === "Token" ? "额度" : (unit === "Freebucks" ? "Freebucks" : "积分");
       const hasBalance = balance && balance.ok !== false;
       const short = (value) => {
         const number = Number(value || 0);
         if (number >= 1e9) return `${(number / 1e9).toFixed(2)}B`;
         if (number >= 1e6) return `${(number / 1e6).toFixed(2)}M`;
-        if (number >= 1e3) return `${(number / 1e3).toFixed(1)}K`;
+        if (number >= 1e3) return `${(number / 1e3).toFixed(2)}K`;
         return number.toLocaleString("zh-CN", { maximumFractionDigits: 2 });
       };
       return h(
@@ -652,8 +609,8 @@ window.__ModuleLoader__.load({
             h("span", null, "账号 ", h("strong", null, `${connectedAccounts}/${accounts}`)),
             h("span", null, "模型 ", h("strong", null, `${models}/${total}`)),
             hasBalance ? h("span", null, `剩余${unitLabel} `, h("strong", null, fullBalance ? remain.toLocaleString("zh-CN", { maximumFractionDigits: 2 }) : short(remain))) : null,
-            hasBalance && Number(balance.total) > 0 ? h("span", null, `总计${unitLabel} `, h("strong", null, fullBalance ? Number(balance.total).toLocaleString("zh-CN", { maximumFractionDigits: 2 }) : short(balance.total))) : null,
-            hasBalance && Number(balance.used) > 0 ? h("span", null, `已用${unitLabel} `, h("strong", null, fullBalance ? Number(balance.used).toLocaleString("zh-CN", { maximumFractionDigits: 2 }) : short(balance.used))) : null,
+            hasBalance && totalBalance > 0 ? h("span", null, `总计${unitLabel} `, h("strong", null, fullBalance ? totalBalance.toLocaleString("zh-CN", { maximumFractionDigits: 2 }) : short(totalBalance))) : null,
+            hasBalance && usedBalance > 0 ? h("span", null, `已用${unitLabel} `, h("strong", null, fullBalance ? usedBalance.toLocaleString("zh-CN", { maximumFractionDigits: 2 }) : short(usedBalance))) : null,
             h("button", { type: "button", className: "mxo_ch_balance_btn", onClick: () => setFullBalance((value) => !value) }, fullBalance ? "收起余额" : "显示完整余额"),
           ),
           h("div", { className: "mxo_ch_foot" },
@@ -694,10 +651,10 @@ window.__ModuleLoader__.load({
       const [quota, setQuota] = useState(null);
       const [error, setError] = useState("");
       const [loading, setLoading] = useState(false);
-      const reload = useCallback(async () => {
+      const reload = useCallback(async (forceRefresh = false) => {
         setLoading(true);
         try {
-          const payload = await apiJson("/balances", { headers: { accept: "application/json" } });
+          const payload = await apiJson(`/balances${forceRefresh ? "?refresh=1" : ""}`, { headers: { accept: "application/json" } });
           setQuota(payload);
           setError("");
         } catch (err) {
@@ -722,9 +679,10 @@ window.__ModuleLoader__.load({
       const ok = provider.ok !== false;
       const remain = Number(provider.remain) || 0;
       const total = Number(provider.total) || 0;
-      const used = Number(provider.used) || Math.max(0, total - remain);
+      const used = total > 0 ? Math.max(0, total - remain) : Number(provider.used) || 0;
       const pct = total > 0 ? Math.max(0, Math.min(100, (remain / total) * 100)) : 0;
-      const suffix = provider.unit === "Token" ? " Token" : " 积分";
+      const suffix = provider.unit === "Token" ? " Token" : (provider.unit === "Freebucks" ? " Freebucks" : " 积分");
+      const unitSuffix = (unit) => (unit === "Token" ? " Token" : (unit === "Freebucks" ? " Freebucks" : " 积分"));
       const short = (value) => {
         const number = Number(value || 0);
         const abs = Math.abs(number);
@@ -763,7 +721,7 @@ window.__ModuleLoader__.load({
           ) : null,
         ),
         ok && total > 0 ? h("div", { className: "mxo_progress" }, h("div", { style: { width: `${pct}%` } })) : null,
-        ok && total > 0 ? h("div", { className: "mxo_quota_small" }, h("span", null, `已用 ${short(used)}${suffix}`), h("span", null, `可用 ${short(remain)}${suffix}`)) : null,
+        ok && total > 0 ? h("div", { className: "mxo_quota_small" }, h("span", null, `已用 ${short(used)}${suffix}`), h("span", null, `总计 ${short(total)}${suffix}`)) : null,
         expanded ? h("div", { className: "mxo_quota_details" },
           accounts.length ? h(React.Fragment, null,
             h("div", { className: "mxo_quota_section" }, "账号"),
@@ -771,7 +729,7 @@ window.__ModuleLoader__.load({
               h("div", null,
                 h("b", null, account.name),
                 account.ok
-                  ? h("small", null, `剩余 ${short(account.remain)}${account.unit === "积分" ? " 积分" : " Token"}`)
+                  ? h("small", null, `剩余 ${short(account.remain)}${unitSuffix(account.unit)}`)
                   : h("small", { className: "mxo_err" }, account.error || "读取失败"),
               ),
               account.ok && Number(account.total) > 0
@@ -802,9 +760,9 @@ window.__ModuleLoader__.load({
         h("div", { className: "mxo_usage_top" },
           h("div", null,
             h("h3", null, "额度中心"),
-            h("p", null, "TRAE、Loomy、MiniMax Code 与 SCNet 的账号余额/免费额度。点击卡片展开明细。"),
+            h("p", null, "所有渠道的账号余额与免费额度，已用额度按「总计 - 剩余」统一计算。点击卡片展开明细。"),
           ),
-          h("button", { type: "button", className: "mxo_btn", disabled: loading, onClick: onRefresh }, loading ? "刷新中…" : "刷新"),
+          h("button", { type: "button", className: "mxo_btn", disabled: loading, onClick: onRefresh }, loading ? "刷新中…" : "一键刷新全部额度"),
         ),
         providers.map((provider) => h(QuotaCard, { key: provider.id, provider })),
         h("p", { className: "mxo_hint" }, "余额来自各平台账号，可能有延迟；Token 单位为 SCNet 免费额度。"),
@@ -1020,11 +978,11 @@ window.__ModuleLoader__.load({
         h("div", { className: "mxo_head" },
           h("div", null,
             h("h2", { className: "mxo_title" }, "MuxOne Model Hub"),
-            h("p", { className: "mxo_desc" }, "五个渠道各自独立分组：TRAE (MuxOne)、Loomy (MuxOne)、MiniMax Code (MuxOne)、曙光 (MuxOne)、DuMate (MuxOne)。每个渠道独立启停、独立账号池；DuMate 自动读取本机桌面端登录。"),
+            h("p", { className: "mxo_desc" }, "七个渠道各自独立分组：TRAE (MuxOne)、Loomy (MuxOne)、MiniMax Code (MuxOne)、曙光 (MuxOne)、DuMate (MuxOne)、TeleAgent (MuxOne)、Freebuff (MuxOne)。每个渠道独立启停、独立账号池；TeleAgent、Freebuff、DuMate 通过本机登录器授权。"),
           ),
           h("div", { className: "mxo_actions" },
             h("button", { type: "button", className: "mxo_btn", disabled: updateBusy, onClick: () => { void checkUpdate(); } }, updateBusy ? "检查中…" : "检查更新"),
-            h("button", { type: "button", className: "mxo_btn", onClick: () => { void load(); void quotaState.reload(); window.dispatchEvent(new Event("muxone-quota")); } }, "刷新"),
+            h("button", { type: "button", className: "mxo_btn", onClick: () => { void load(); void quotaState.reload(true); window.dispatchEvent(new Event("muxone-quota")); } }, "刷新"),
           ),
         ),
         updateMsg
@@ -1063,14 +1021,14 @@ window.__ModuleLoader__.load({
                   balance: balanceFor(channel.id),
                   onToggle: toggle,
                   onChanged: load,
-                  onRefreshBalances: quotaState.reload,
+                  onRefreshBalances: () => quotaState.reload(true),
                   onHide: toggleHidden,
                 })),
               ),
             )
           : tab === "dashboard"
             ? h(UsageView, { ...usageState, onRefresh: usageState.reload })
-            : h(QuotaView, { ...quotaState, onRefresh: quotaState.reload }),
+            : h(QuotaView, { ...quotaState, onRefresh: () => quotaState.reload(true) }),
       );
     }
 

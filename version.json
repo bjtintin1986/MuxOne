@@ -1,7 +1,7 @@
 {
-  "version": "1.5.5",
+  "version": "1.5.6",
   "channel": "release",
-  "notes": "MuxOne 1.5.5: exposes all six open 0-Freebucks Freebuff models and improves Freebuff session switching and retry handling.",
+  "notes": "MuxOne 1.5.6: unifies channel cards, adds TeleAgent and Freebuff quotas, one-click quota refresh, and local login launchers for TeleAgent and Freebuff.",
   "files": [
     "muxone_server.py",
     "muxone_providers.py",
@@ -27,6 +27,7 @@
     "muxone_dsh_sync.py",
     "muxone_dumate_cloud.js",
     "sidecars/teleagent/teleagent-shim.exe",
+    "sidecars/teleagent/quota.mjs",
     "sidecars/teleagent/LICENSE",
     "sidecars/teleagent/setup-teleagent-sidecar.ps1",
     "sidecars/teleagent/start-teleagent-sidecar.cmd",

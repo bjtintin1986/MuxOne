@@ -610,7 +610,7 @@ function createHandler() {
         }
       }
       if (method === "GET" && route === "/balances") {
-        const { status, payload } = await gatewayJson("/api/balances");
+        const { status, payload } = await gatewayJson("/api/balances" + url.search);
         return send(res, status, payload);
       }
       if (method === "GET" && route === "/quota") {

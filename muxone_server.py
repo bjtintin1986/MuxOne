@@ -30,7 +30,7 @@ import muxone_updater as updater
 import muxone_usage as usage_stats
 import muxone_balances as balances
 
-VERSION = "1.5.5"
+VERSION = "1.5.6"
 ROOT = Path(__file__).resolve().parent
 ACCOUNTS_DIR = ROOT / "accounts"
 SCNET_PATH = ACCOUNTS_DIR / "scnet-keys.json"
@@ -1108,7 +1108,21 @@ class Handler(BaseHTTPRequestHandler):
                 ]
                 return self.send_json(200, {"ok": True, "provider": provider, "accounts": rows})
             if provider == "dumate":
-                return self.send_json(200, {"ok": True, "provider": provider, "accounts": []})
+                report = dumate_balance()
+                accounts = []
+                if report.get("ok"):
+                    accounts.append({
+                        "id": "dumate-desktop",
+                        "provider": "dumate",
+                        "name": "DuMate 登录器",
+                        "enabled": True,
+                        "connected": True,
+                        "requests": 0,
+                        "coolingDown": False,
+                        "lastError": "",
+                        "lastUsedAt": 0,
+                    })
+                return self.send_json(200, {"ok": True, "provider": provider, "accounts": accounts})
             if provider in mp.PROVIDER_META:
                 return self.send_json(200, {"ok": True, "provider": provider, "accounts": mp.account_summaries(provider)})
             return self.send_json(404, {"ok": False, "error": "未知渠道"})
@@ -1116,6 +1130,8 @@ class Handler(BaseHTTPRequestHandler):
             provider = (query.get("provider") or [""])[0]
             if provider == "minimax":
                 return self.send_json(200, {"ok": True, **mp.login_status("minimax")})
+            if provider in ("teleagent", "freebuff"):
+                return self.send_json(200, local_login_status(provider))
             return self.send_json(404, {"ok": False, "error": "该渠道不支持设备码登录"})
         if path == "/api/usage":
             result = usage_stats.summary()
@@ -1128,6 +1144,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(400, {"ok": False, "error": "该渠道暂不提供额度接口"})
             return self.send_json(200, scnet_quota())
         if path == "/api/balances":
+            if (query.get("refresh") or [""])[0].lower() in ("1", "true", "yes"):
+                balances.clear_cache()
+                _dumate_balance_cache.update({"at": 0.0, "data": None})
             providers = []
             scnet_data = scnet_quota()
             if scnet_data.get("ok"):
@@ -1200,6 +1219,9 @@ class Handler(BaseHTTPRequestHandler):
                 except Exception as exc:
                     return self.send_json(500, {"ok": False, "error": str(exc)})
                 return self.send_json(200, {"ok": True, **started})
+            if provider in ("teleagent", "freebuff"):
+                result = start_local_login(provider)
+                return self.send_json(200 if result.get("ok") else 400, result)
             return self.send_json(400, {"ok": False, "error": "这个渠道暂不支持设备码登录，请粘贴 access token"})
         if path == "/api/channels/login/trae/complete":
             try:
@@ -1707,6 +1729,148 @@ def ensure_local_sidecars():
         env["FREEBUFF_PORT"] = "18081"
         env["FREEBUFF_TOKEN_FILE"] = str(free_token)
         _spawn_sidecar([node, str(free_script)], free_dir, env)
+
+
+_LOCAL_PORTS = {"teleagent": 8788, "freebuff": 18081}
+
+
+def _local_sidecar_ready(provider):
+    port = _LOCAL_PORTS.get(provider)
+    if not port or not _port_open(port):
+        return False
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/v1/models", timeout=3) as response:
+            return response.status == 200
+    except Exception:
+        return False
+
+
+def _find_local_app(provider):
+    candidates = []
+    if provider == "teleagent":
+        candidates = [
+            Path(r"C:\Program Files\TeleAgent\TeleAgent.exe"),
+            Path(r"C:\Program Files (x86)\TeleAgent\TeleAgent.exe"),
+            Path(r"D:\TeleAgent\TeleAgent.exe"),
+            Path.home() / "AppData" / "Local" / "Programs" / "TeleAgent" / "TeleAgent.exe",
+        ]
+    elif provider == "freebuff":
+        local = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
+        candidates = [
+            Path(local) / "Programs" / "@codebufffreebuff-desktop" / "Freebuff.exe",
+            Path(local) / "Programs" / "Freebuff" / "Freebuff.exe",
+            Path(r"C:\Program Files\Freebuff\Freebuff.exe"),
+        ]
+    for candidate in candidates:
+        if candidate.exists():
+            return candidate
+    return None
+
+
+def _local_setup_token(provider):
+    base = ROOT / "sidecars"
+    if provider == "teleagent":
+        script = base / "teleagent" / "setup-teleagent-sidecar.ps1"
+        if not script.exists():
+            raise RuntimeError("TeleAgent 登录器脚本缺失")
+        proc = subprocess.run(
+            ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script)],
+            cwd=str(script.parent),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=45,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        key = base / "teleagent" / "token.key"
+        if proc.returncode != 0 or not key.exists():
+            raise RuntimeError((proc.stderr or proc.stdout or "TeleAgent 尚未登录").strip()[:200])
+        return
+    if provider == "freebuff":
+        script = base / "freebuff" / "setup-freebuff-token.mjs"
+        node = shutil.which("node") or r"C:\Program Files\nodejs\node.exe"
+        if not script.exists() or not os.path.exists(node):
+            raise RuntimeError("Freebuff 登录器脚本缺失")
+        proc = subprocess.run(
+            [node, str(script)],
+            cwd=str(script.parent),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=45,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        token = base / "freebuff" / "freebuff-token.txt"
+        if proc.returncode != 0 or not token.exists():
+            raise RuntimeError((proc.stderr or proc.stdout or "Freebuff 尚未登录").strip()[:200])
+        return
+    raise RuntimeError("未知本地登录渠道")
+
+
+def _stop_local_sidecar(provider):
+    port = _LOCAL_PORTS.get(provider)
+    if not port or not _port_open(port):
+        return
+    try:
+        out = subprocess.run(["netstat", "-ano", "-p", "tcp"], capture_output=True, text=True, timeout=8).stdout
+        for line in out.splitlines():
+            parts = line.split()
+            if len(parts) >= 4 and parts[3].upper() == "LISTENING" and parts[1].endswith(":" + str(port)):
+                subprocess.run(
+                    ["taskkill", "/PID", parts[-1], "/F"],
+                    capture_output=True,
+                    timeout=8,
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                )
+                break
+    except Exception:
+        pass
+    for _ in range(20):
+        if not _port_open(port):
+            return
+        time.sleep(0.15)
+
+
+def start_local_login(provider):
+    if provider not in _LOCAL_PORTS:
+        return {"ok": False, "error": "未知本地登录渠道"}
+    app = _find_local_app(provider)
+    if not app:
+        return {"ok": False, "error": f"未找到 {provider} 桌面端登录器，请先安装对应客户端"}
+    try:
+        subprocess.Popen([str(app)], cwd=str(app.parent), close_fds=True)
+    except Exception as exc:
+        return {"ok": False, "error": f"无法打开登录器：{exc}"}
+    label = "TeleAgent" if provider == "teleagent" else "Freebuff"
+    return {
+        "ok": True,
+        "provider": provider,
+        "state": "waiting",
+        "message": f"已打开 {label} 登录器，请在客户端完成登录。登录成功后会自动同步本地凭据。",
+    }
+
+
+def local_login_status(provider):
+    if _local_sidecar_ready(provider):
+        return {"ok": True, "provider": provider, "state": "done"}
+    try:
+        _local_setup_token(provider)
+        _stop_local_sidecar(provider)
+        ensure_local_sidecars()
+        for _ in range(25):
+            if _local_sidecar_ready(provider):
+                return {"ok": True, "provider": provider, "state": "done"}
+            time.sleep(0.2)
+    except Exception:
+        pass
+    return {
+        "ok": True,
+        "provider": provider,
+        "state": "pending",
+        "message": "请在登录器中完成登录，完成后会自动同步凭据。",
+    }
 
 
 def sync_dsh_models():

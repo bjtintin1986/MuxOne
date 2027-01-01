@@ -46,11 +46,12 @@ python muxone_server.py --port 8792
 
 ## 本地 sidecar 渠道
 
-TeleAgent 与 Freebuff 使用本机 sidecar，MuxOne 启动时会自动拉起（缺少密钥时跳过）：
+TeleAgent 与 Freebuff 使用本机 sidecar，通过登录器完成授权，MuxOne 启动时会自动拉起（缺少密钥时跳过）：
 
-- TeleAgent：`sidecars/teleagent/teleagent-shim.exe`，端口 `8788`。先运行 `setup-teleagent-sidecar.ps1` 生成 `token.key`（需已安装并登录 TeleAgent 桌面端）。
-- Freebuff：`sidecars/freebuff/freebuff_sidecar.mjs`，端口 `18081`。先运行 `node setup-freebuff-token.mjs` 从 Freebuff Desktop 登录态生成本地 token 文件，再启动 sidecar。
+- TeleAgent：`sidecars/teleagent/teleagent-shim.exe`，端口 `8788`。在面板点「登录器」打开 TeleAgent 客户端，登录后自动同步本机凭据。
+- Freebuff：`sidecars/freebuff/freebuff_sidecar.mjs`，端口 `18081`。在面板点「登录器」打开 Freebuff 客户端，登录后自动同步本机凭据。
 - 公开的 Freebuff 目录模型会实时同步；当前暴露的 0 Freebucks 模型有 `beam-1.0`、`flint-1.1`、`nemotron-3.5-lightning`、`glyph-cluster`、`solar-mini-4.5`、`solar-pro-4`。
+- 额度中心统一收录 TRAE、Loomy、MiniMax Code、SCNet、DuMate、TeleAgent、Freebuff，并提供「一键刷新全部额度」与统一余额统计。
 
 ## 自动更新
 

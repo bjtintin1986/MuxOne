@@ -134,6 +134,11 @@ FALLBACK_MODELS = {
     ],
     "freebuff": [
         {"id": "beam-1.0", "name": "Beam 1.0", "contextWindow": 128000, "maxTokens": 32768},
+        {"id": "flint-1.1", "name": "Flint 1.1", "contextWindow": 128000, "maxTokens": 32768},
+        {"id": "nemotron-3.5-lightning", "name": "Nemotron 3.5 Lightning", "contextWindow": 128000, "maxTokens": 32768},
+        {"id": "glyph-cluster", "name": "Glyph Cluster", "contextWindow": 128000, "maxTokens": 32768},
+        {"id": "solar-mini-4.5", "name": "Solar Mini 4.5", "contextWindow": 128000, "maxTokens": 32768},
+        {"id": "solar-pro-4", "name": "Solar Pro 4", "contextWindow": 128000, "maxTokens": 32768},
     ],
 }
 

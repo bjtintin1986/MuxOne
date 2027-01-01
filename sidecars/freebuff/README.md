@@ -16,5 +16,7 @@ OpenAI-compatible endpoint on `http://127.0.0.1:18081/v1`.
 MuxOne also starts this sidecar automatically on startup when
 `freebuff-token.txt` exists.
 
-The sidecar exposes `beam-1.0` (a zero-Freebucks Freebuff catalog model). The
-model handle is resolved live from the Freebuff catalog at startup.
+The sidecar exposes the six open zero-Freebucks Freebuff catalog models:
+`beam-1.0`, `flint-1.1`, `nemotron-3.5-lightning`, `glyph-cluster`,
+`solar-mini-4.5`, and `solar-pro-4`. The model handles are resolved live from
+the Freebuff catalog at startup.

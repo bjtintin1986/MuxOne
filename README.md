@@ -50,7 +50,7 @@ TeleAgent 与 Freebuff 使用本机 sidecar，MuxOne 启动时会自动拉起（
 
 - TeleAgent：`sidecars/teleagent/teleagent-shim.exe`，端口 `8788`。先运行 `setup-teleagent-sidecar.ps1` 生成 `token.key`（需已安装并登录 TeleAgent 桌面端）。
 - Freebuff：`sidecars/freebuff/freebuff_sidecar.mjs`，端口 `18081`。先运行 `node setup-freebuff-token.mjs` 从 Freebuff Desktop 登录态生成本地 token 文件，再启动 sidecar。
-- 公开的 Freebuff 目录模型会实时同步；当前默认暴露的 `beam-1.0` 为 0 Freebucks 模型。
+- 公开的 Freebuff 目录模型会实时同步；当前暴露的 0 Freebucks 模型有 `beam-1.0`、`flint-1.1`、`nemotron-3.5-lightning`、`glyph-cluster`、`solar-mini-4.5`、`solar-pro-4`。
 
 ## 自动更新
 

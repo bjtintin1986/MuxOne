@@ -14,7 +14,12 @@ const token = (process.env.FREEBUFF_TOKEN || '').trim() || (process.env.FREEBUFF
 if (!token) { console.error('missing FREEBUFF_TOKEN'); process.exit(1); }
 
 const expose = {
-  'beam-1.0': 'm-9877f4d3ee'
+  'beam-1.0': 'm-9877f4d3ee',
+  'flint-1.1': 'm-52d8f320d5',
+  'nemotron-3.5-lightning': 'm-ddc687c50f',
+  'glyph-cluster': 'm-02244092cb',
+  'solar-mini-4.5': 'm-69307952f8',
+  'solar-pro-4': 'm-9a7e098cc1'
 };
 let catalog = null;
 let claimId = 'cli:' + crypto.randomUUID();
@@ -76,13 +81,10 @@ async function admit(row) {
           console.log('reusing active session', sessionInstanceId, sessionModel);
           return;
         }
-        if (s.instanceId) {
-          await fetch(API + '/api/v1/freebuff/session', { method: 'DELETE', headers: { ...commonHeaders(), 'x-freebuff-instance-id': s.instanceId } }).catch(() => {});
-          claimId = 'cli:' + crypto.randomUUID();
-        }
       }
     }
   } catch {}
+  claimId = 'cli:' + crypto.randomUUID();
   const headers = {
     ...commonHeaders(),
     'x-freebuff-instance-id': claimId,
@@ -95,7 +97,6 @@ async function admit(row) {
     'x-freebuff-first-tab-discount': '0',
     'x-freebuff-sse-gzip-recovery': '1'
   };
-  if (sessionInstanceId) headers['x-freebuff-instance-id'] = sessionInstanceId;
   if (catalog?.fetchId) headers['x-freebuff-catalog-fetch'] = catalog.fetchId;
   let r = await fetch(API + '/api/v1/freebuff/session/admission', { method: 'POST', headers });
   let body = await r.json().catch(() => null);
@@ -103,6 +104,11 @@ async function admit(row) {
     headers['x-freebuff-takeover-instance-id'] = body.currentInstanceId;
     r = await fetch(API + '/api/v1/freebuff/session/admission', { method: 'POST', headers });
     body = await r.json().catch(() => null);
+    if (r.status === 409) {
+      delete headers['x-freebuff-takeover-instance-id'];
+      r = await fetch(API + '/api/v1/freebuff/session/admission', { method: 'POST', headers });
+      body = await r.json().catch(() => null);
+    }
   }
   if (!r.ok) throw new Error('admission ' + r.status + ' ' + JSON.stringify(body || {}).slice(0, 300));
   sessionExpiry = Date.parse(body?.expiresAt || '') || (Date.now() + 30 * 60 * 1000);
@@ -185,33 +191,42 @@ async function chat(req, res, payload) {
   const row = rowFor(id);
   if (!row) return sendJson(res, 400, { error: { message: 'unknown freebuff model: ' + id, type: 'invalid_request_error' } });
   try {
-    await admit(row);
     const upstreamModel = row.handle;
-    const runId = await startRun(upstreamModel);
     const messages = buildMessages(payload.messages);
-    const upstream = {
-      ...payload,
-      model: upstreamModel,
-      messages,
-      stream: true,
-      provider: { data_collection: 'deny' },
-      codebuff_metadata: metadataFor(runId, messages)
-    };
-    delete upstream.tools;
-    delete upstream.tool_choice;
-    delete upstream.functions;
-    const headers = {
-      ...commonHeaders(),
-      'content-type': 'application/json',
-      'x-freebuff-client-version': CLIENT_VERSION,
-      'x-freebuff-sse-gzip-recovery': '1',
-      'x-freebuff-instance-id': sessionInstanceId || claimId
-    };
-    if (catalog?.fetchId) headers['x-freebuff-catalog-fetch'] = catalog.fetchId;
-    const r = await fetch(API + '/api/v1/chat/completions', { method: 'POST', headers, body: JSON.stringify(upstream) });
-    if (!r.ok) {
+    let r;
+    let runId;
+    for (let attempt = 0; ; attempt++) {
+      await admit(row);
+      runId = await startRun(upstreamModel);
+      const upstream = {
+        ...payload,
+        model: upstreamModel,
+        messages,
+        stream: true,
+        provider: { data_collection: 'deny' },
+        codebuff_metadata: metadataFor(runId, messages)
+      };
+      delete upstream.tools;
+      delete upstream.tool_choice;
+      delete upstream.functions;
+      const headers = {
+        ...commonHeaders(),
+        'content-type': 'application/json',
+        'x-freebuff-client-version': CLIENT_VERSION,
+        'x-freebuff-sse-gzip-recovery': '1',
+        'x-freebuff-instance-id': sessionInstanceId || claimId
+      };
+      if (catalog?.fetchId) headers['x-freebuff-catalog-fetch'] = catalog.fetchId;
+      r = await fetch(API + '/api/v1/chat/completions', { method: 'POST', headers, body: JSON.stringify(upstream) });
+      if (r.ok) break;
       const body = await r.text();
       await finishRun(runId);
+      if (r.status === 409 && body.includes('session_superseded') && attempt === 0) {
+        sessionExpiry = 0;
+        sessionRowKey = '';
+        sessionInstanceId = '';
+        continue;
+      }
       return sendJson(res, r.status, { error: { message: body.slice(0, 1000), type: 'upstream_error' } });
     }
     if (payload.stream === false) {

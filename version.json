@@ -1,7 +1,7 @@
 {
-  "version": "1.5.4",
+  "version": "1.5.5",
   "channel": "release",
-  "notes": "MuxOne 1.5.4: adds TeleAgent and Freebuff as local-sidecar channels, with model sync, automatic sidecar startup and DSH provider cards.",
+  "notes": "MuxOne 1.5.5: exposes all six open 0-Freebucks Freebuff models and improves Freebuff session switching and retry handling.",
   "files": [
     "muxone_server.py",
     "muxone_providers.py",

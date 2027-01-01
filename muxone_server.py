@@ -1867,6 +1867,45 @@ def _http_json(url, payload=None, timeout=20):
     return json.loads(raw) if raw.strip() else {}
 
 
+def _freebuff_token_problem():
+    token_path = _freebuff_login_dir() / "freebuff-token.txt"
+    try:
+        token = token_path.read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
+    if not token:
+        return None
+    url = "https://www.codebuff.com/api/v1/freebuff/models"
+    headers = {
+        "authorization": "Bearer " + token,
+        "user-agent": "ai-sdk/openai-compatible/0.0.0-test/codebuff ai-sdk/provider-utils/3.0.25 runtime/browser",
+        "x-freebuff-client": "cli",
+        "x-freebuff-client-version": "0.2.39",
+        "accept": "application/json",
+        "x-freebuff-catalog-protocol": "1",
+    }
+    try:
+        req = urllib.request.Request(url, headers=headers)
+        with urllib.request.urlopen(req, timeout=20) as response:
+            response.read(32)
+            return None
+    except urllib.error.HTTPError as exc:
+        raw = exc.read().decode("utf-8", "replace")[:500]
+        detail = ""
+        try:
+            parsed = json.loads(raw)
+            detail = str(parsed.get("message") or parsed.get("error") or "")
+            if parsed.get("error") == "account_suspended":
+                return ("Freebuff 账号已被停用：" + detail)[:500]
+        except Exception:
+            pass
+        if exc.code in (401, 403):
+            return ("Freebuff 登录或账号不可用（" + str(exc.code) + "）：" + detail)[:500]
+        return ("Freebuff 上游返回 HTTP " + str(exc.code) + "：" + detail)[:500]
+    except Exception as exc:
+        return ("无法连接 Freebuff：" + str(exc)[:200])
+
+
 def _poll_freebuff_browser_login(run_id, fingerprint_id, fingerprint_hash, expires_at):
     params = urllib.parse.urlencode({
         "fingerprintId": fingerprint_id,
@@ -1901,9 +1940,13 @@ def _poll_freebuff_browser_login(run_id, fingerprint_id, fingerprint_hash, expir
                 if _local_sidecar_ready("freebuff"):
                     break
                 time.sleep(0.2)
+            problem = "" if _local_sidecar_ready("freebuff") else (_freebuff_token_problem() or "Freebuff sidecar 未启动")
             with _FREEBUFF_LOGIN_LOCK:
                 if _FREEBUFF_LOGIN.get("run") == run_id:
-                    _FREEBUFF_LOGIN.update({"state": "done", "message": "Freebuff 登录成功，已同步额度。"})
+                    if problem:
+                        _FREEBUFF_LOGIN.update({"state": "error", "message": problem})
+                    else:
+                        _FREEBUFF_LOGIN.update({"state": "done", "message": "Freebuff 登录成功，已同步额度。"})
             return
         with _FREEBUFF_LOGIN_LOCK:
             if _FREEBUFF_LOGIN.get("run") == run_id:
@@ -2003,6 +2046,9 @@ def local_login_status(provider):
             return {"ok": True, "provider": provider, "state": "pending", "message": "请在浏览器中完成 Freebuff 登录，完成后自动同步。"}
         if state.get("state") == "error":
             return {"ok": False, "provider": provider, "state": "error", "error": state.get("message") or "Freebuff 登录失败"}
+        problem = _freebuff_token_problem()
+        if problem:
+            return {"ok": False, "provider": provider, "state": "error", "error": problem}
         return {"ok": True, "provider": provider, "state": "idle", "message": "点击「浏览器登录」打开 Freebuff 登录页。"}
     try:
         _local_setup_token(provider)

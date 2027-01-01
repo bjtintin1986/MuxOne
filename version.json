@@ -1,7 +1,7 @@
 {
-  "version": "1.5.6",
+  "version": "1.5.7",
   "channel": "release",
-  "notes": "MuxOne 1.5.6: unifies channel cards, adds TeleAgent and Freebuff quotas, one-click quota refresh, and local login launchers for TeleAgent and Freebuff.",
+  "notes": "MuxOne 1.5.7: Freebuff browser device login, plus unified cards, TeleAgent/Freebuff quotas, one-click quota refresh, and local login launchers.",
   "files": [
     "muxone_server.py",
     "muxone_providers.py",

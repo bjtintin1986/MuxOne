@@ -17,14 +17,33 @@ const ps = "Add-Type -AssemblyName System.Security; $b=[Convert]::FromBase64Stri
 const key = Buffer.from(execFileSync('powershell', ['-NoProfile', '-Command', ps], { encoding: 'utf8' }).trim(), 'base64');
 if (key.length !== 32) throw new Error('bad key length');
 const secrets = JSON.parse(fs.readFileSync(secretsPath, 'utf8'));
-let token = '';
-for (const v of Object.values(secrets)) {
-  const b = Buffer.from(v, 'base64');
-  if (b.subarray(0, 3).toString() !== 'v10') continue;
+function decrypt(value) {
+  const b = Buffer.from(value, 'base64');
+  if (b.subarray(0, 3).toString() !== 'v10') return '';
   const d = crypto.createDecipheriv('aes-256-gcm', key, b.subarray(3, 15));
   d.setAuthTag(b.subarray(b.length - 16));
-  const text = Buffer.concat([d.update(b.subarray(15, b.length - 16)), d.final()]).toString('utf8');
-  if (/^[0-9a-f-]{36}$/i.test(text)) { token = text; break; }
+  return Buffer.concat([d.update(b.subarray(15, b.length - 16)), d.final()]).toString('utf8');
+}
+let token = '';
+const authKey = 'auth/' + crypto.createHash('sha256').update('https://www.codebuff.com').digest('hex');
+if (typeof secrets[authKey] === 'string') {
+  const text = decrypt(secrets[authKey]);
+  try {
+    const auth = JSON.parse(text);
+    if (typeof auth?.token === 'string' && auth.token.trim()) token = auth.token.trim();
+  } catch {}
+}
+if (!token) {
+  for (const v of Object.values(secrets)) {
+    const text = decrypt(v);
+    if (!text) continue;
+    try {
+      const parsed = JSON.parse(text);
+      if (typeof parsed?.token === 'string' && parsed.token.trim()) { token = parsed.token.trim(); break; }
+    } catch {
+      if (/^[0-9a-f-]{36}$/i.test(text)) { token = text; break; }
+    }
+  }
 }
 if (!token) throw new Error('Freebuff session token not found in Desktop state.');
 fs.writeFileSync(path.join(here, 'freebuff-token.txt'), token);

@@ -30,7 +30,7 @@ import muxone_updater as updater
 import muxone_usage as usage_stats
 import muxone_balances as balances
 
-VERSION = "1.5.7"
+VERSION = "1.5.8"
 ROOT = Path(__file__).resolve().parent
 ACCOUNTS_DIR = ROOT / "accounts"
 SCNET_PATH = ACCOUNTS_DIR / "scnet-keys.json"
@@ -897,7 +897,7 @@ async function verifyCode(){const phone=document.getElementById('phone').value.t
 def split_model(model):
     if isinstance(model, str) and "/" in model:
         provider, submodel = model.split("/", 1)
-        if provider in ("scnet", "dumate", "trae", "loomy", "minimax", "teleagent", "freebuff") and submodel:
+        if provider in ("scnet", "dumate", "trae", "loomy", "minimax", "teleagent") and submodel:
             return provider, submodel
     return "scnet", model
 
@@ -1130,7 +1130,7 @@ class Handler(BaseHTTPRequestHandler):
             provider = (query.get("provider") or [""])[0]
             if provider == "minimax":
                 return self.send_json(200, {"ok": True, **mp.login_status("minimax")})
-            if provider in ("teleagent", "freebuff"):
+            if provider == "teleagent":
                 return self.send_json(200, local_login_status(provider))
             return self.send_json(404, {"ok": False, "error": "该渠道不支持设备码登录"})
         if path == "/api/usage":
@@ -1219,7 +1219,7 @@ class Handler(BaseHTTPRequestHandler):
                 except Exception as exc:
                     return self.send_json(500, {"ok": False, "error": str(exc)})
                 return self.send_json(200, {"ok": True, **started})
-            if provider in ("teleagent", "freebuff"):
+            if provider == "teleagent":
                 result = start_local_login(provider)
                 return self.send_json(200 if result.get("ok") else 400, result)
             return self.send_json(400, {"ok": False, "error": "这个渠道暂不支持设备码登录，请粘贴 access token"})
@@ -1720,18 +1720,9 @@ def ensure_local_sidecars():
         env = os.environ.copy()
         env["TA_PORT"] = "8788"
         _spawn_sidecar([str(tele_exe)], tele_dir, env)
-    free_dir = base / "freebuff"
-    free_script = free_dir / "freebuff_sidecar.mjs"
-    free_token = free_dir / "freebuff-token.txt"
-    node = shutil.which("node") or r"C:\Program Files\nodejs\node.exe"
-    if free_script.exists() and free_token.exists() and os.path.exists(node) and not _port_open(18081):
-        env = os.environ.copy()
-        env["FREEBUFF_PORT"] = "18081"
-        env["FREEBUFF_TOKEN_FILE"] = str(free_token)
-        _spawn_sidecar([node, str(free_script)], free_dir, env)
 
 
-_LOCAL_PORTS = {"teleagent": 8788, "freebuff": 18081}
+_LOCAL_PORTS = {"teleagent": 8788}
 
 
 def _local_sidecar_ready(provider):
@@ -1753,13 +1744,6 @@ def _find_local_app(provider):
             Path(r"C:\Program Files (x86)\TeleAgent\TeleAgent.exe"),
             Path(r"D:\TeleAgent\TeleAgent.exe"),
             Path.home() / "AppData" / "Local" / "Programs" / "TeleAgent" / "TeleAgent.exe",
-        ]
-    elif provider == "freebuff":
-        local = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
-        candidates = [
-            Path(local) / "Programs" / "@codebufffreebuff-desktop" / "Freebuff.exe",
-            Path(local) / "Programs" / "Freebuff" / "Freebuff.exe",
-            Path(r"C:\Program Files\Freebuff\Freebuff.exe"),
         ]
     for candidate in candidates:
         if candidate.exists():
@@ -1786,25 +1770,6 @@ def _local_setup_token(provider):
         key = base / "teleagent" / "token.key"
         if proc.returncode != 0 or not key.exists():
             raise RuntimeError((proc.stderr or proc.stdout or "TeleAgent 尚未登录").strip()[:200])
-        return
-    if provider == "freebuff":
-        script = base / "freebuff" / "setup-freebuff-token.mjs"
-        node = shutil.which("node") or r"C:\Program Files\nodejs\node.exe"
-        if not script.exists() or not os.path.exists(node):
-            raise RuntimeError("Freebuff 登录器脚本缺失")
-        proc = subprocess.run(
-            [node, str(script)],
-            cwd=str(script.parent),
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=45,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-        )
-        token = base / "freebuff" / "freebuff-token.txt"
-        if proc.returncode != 0 or not token.exists():
-            raise RuntimeError((proc.stderr or proc.stdout or "Freebuff 尚未登录").strip()[:200])
         return
     raise RuntimeError("未知本地登录渠道")
 
@@ -1833,194 +1798,9 @@ def _stop_local_sidecar(provider):
         time.sleep(0.15)
 
 
-_FREEBUFF_LOGIN_BASE = "https://freebuff.com"
-_FREEBUFF_LOGIN_LOCK = threading.Lock()
-_FREEBUFF_LOGIN = {"run": 0, "state": "idle", "message": ""}
-
-
-def _freebuff_login_dir():
-    return ROOT / "sidecars" / "freebuff"
-
-
-def _freebuff_fingerprint():
-    path = _freebuff_login_dir() / "browser-fingerprint.txt"
-    try:
-        value = path.read_text(encoding="utf-8").strip()
-        if value:
-            return value
-    except OSError:
-        pass
-    value = "codebuff-cli-" + uuid.uuid4().hex[:12]
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(value, encoding="ascii")
-    return value
-
-
-def _http_json(url, payload=None, timeout=20):
-    data = json.dumps(payload).encode("utf-8") if payload is not None else None
-    headers = {"Accept": "application/json", "User-Agent": "MuxOne"}
-    if data is not None:
-        headers["Content-Type"] = "application/json"
-    req = urllib.request.Request(url, data=data, headers=headers, method="POST" if data is not None else "GET")
-    with urllib.request.urlopen(req, timeout=timeout) as response:
-        raw = response.read().decode("utf-8", "replace")
-    return json.loads(raw) if raw.strip() else {}
-
-
-def _freebuff_token_problem():
-    token_path = _freebuff_login_dir() / "freebuff-token.txt"
-    try:
-        token = token_path.read_text(encoding="utf-8").strip()
-    except OSError:
-        return None
-    if not token:
-        return None
-    url = "https://www.codebuff.com/api/v1/freebuff/models"
-    headers = {
-        "authorization": "Bearer " + token,
-        "user-agent": "ai-sdk/openai-compatible/0.0.0-test/codebuff ai-sdk/provider-utils/3.0.25 runtime/browser",
-        "x-freebuff-client": "cli",
-        "x-freebuff-client-version": "0.2.39",
-        "accept": "application/json",
-        "x-freebuff-catalog-protocol": "1",
-    }
-    try:
-        req = urllib.request.Request(url, headers=headers)
-        with urllib.request.urlopen(req, timeout=20) as response:
-            response.read(32)
-            return None
-    except urllib.error.HTTPError as exc:
-        raw = exc.read().decode("utf-8", "replace")[:500]
-        detail = ""
-        try:
-            parsed = json.loads(raw)
-            detail = str(parsed.get("message") or parsed.get("error") or "")
-            if parsed.get("error") == "account_suspended":
-                return ("Freebuff 账号已被停用：" + detail)[:500]
-        except Exception:
-            pass
-        if exc.code in (401, 403):
-            return ("Freebuff 登录或账号不可用（" + str(exc.code) + "）：" + detail)[:500]
-        return ("Freebuff 上游返回 HTTP " + str(exc.code) + "：" + detail)[:500]
-    except Exception as exc:
-        return ("无法连接 Freebuff：" + str(exc)[:200])
-
-
-def _poll_freebuff_browser_login(run_id, fingerprint_id, fingerprint_hash, expires_at):
-    params = urllib.parse.urlencode({
-        "fingerprintId": fingerprint_id,
-        "fingerprintHash": fingerprint_hash,
-        "expiresAt": str(expires_at),
-    })
-    deadline = time.time() + 900
-    try:
-        while time.time() < deadline:
-            with _FREEBUFF_LOGIN_LOCK:
-                if _FREEBUFF_LOGIN.get("run") != run_id:
-                    return
-            time.sleep(5)
-            try:
-                data = _http_json(_FREEBUFF_LOGIN_BASE + "/api/auth/cli/status?" + params)
-            except urllib.error.HTTPError as exc:
-                if exc.code in (400, 401, 403, 404):
-                    continue
-                raise
-            except Exception:
-                continue
-            user = data.get("user") if isinstance(data, dict) else None
-            token = user.get("authToken") if isinstance(user, dict) else None
-            if not isinstance(token, str) or not token.strip():
-                continue
-            free_dir = _freebuff_login_dir()
-            free_dir.mkdir(parents=True, exist_ok=True)
-            (free_dir / "freebuff-token.txt").write_text(token.strip(), encoding="utf-8")
-            _stop_local_sidecar("freebuff")
-            ensure_local_sidecars()
-            for _ in range(25):
-                if _local_sidecar_ready("freebuff"):
-                    break
-                time.sleep(0.2)
-            problem = "" if _local_sidecar_ready("freebuff") else (_freebuff_token_problem() or "Freebuff sidecar 未启动")
-            with _FREEBUFF_LOGIN_LOCK:
-                if _FREEBUFF_LOGIN.get("run") == run_id:
-                    if problem:
-                        _FREEBUFF_LOGIN.update({"state": "error", "message": problem})
-                    else:
-                        _FREEBUFF_LOGIN.update({"state": "done", "message": "Freebuff 登录成功，已同步额度。"})
-            return
-        with _FREEBUFF_LOGIN_LOCK:
-            if _FREEBUFF_LOGIN.get("run") == run_id:
-                _FREEBUFF_LOGIN.update({"state": "error", "message": "Freebuff 浏览器登录超时，请重新发起登录。"})
-    except Exception as exc:
-        with _FREEBUFF_LOGIN_LOCK:
-            if _FREEBUFF_LOGIN.get("run") == run_id:
-                _FREEBUFF_LOGIN.update({"state": "error", "message": "Freebuff 登录失败：" + str(exc)[:200]})
-
-
-def _start_freebuff_browser_login():
-    with _FREEBUFF_LOGIN_LOCK:
-        current = dict(_FREEBUFF_LOGIN)
-    if current.get("state") == "waiting" and current.get("loginUrl"):
-        return {
-            "ok": True,
-            "provider": "freebuff",
-            "state": "waiting",
-            "loginUrl": current["loginUrl"],
-            "verificationUri": current["loginUrl"],
-            "message": current.get("message") or "请在浏览器中完成 Freebuff 登录。",
-        }
-    fingerprint_id = _freebuff_fingerprint()
-    try:
-        code = _http_json(_FREEBUFF_LOGIN_BASE + "/api/auth/cli/code", {"fingerprintId": fingerprint_id}, timeout=30)
-    except Exception as exc:
-        message = "无法连接 Freebuff 登录服务：" + str(exc)[:200]
-        with _FREEBUFF_LOGIN_LOCK:
-            _FREEBUFF_LOGIN.update({"run": _FREEBUFF_LOGIN.get("run", 0) + 1, "state": "error", "message": message})
-        return {"ok": False, "provider": "freebuff", "state": "error", "error": message}
-    login_url = str(code.get("loginUrl") or "").strip()
-    fingerprint_hash = str(code.get("fingerprintHash") or "").strip()
-    expires_at = code.get("expiresAt")
-    if not login_url or not fingerprint_hash or expires_at in (None, ""):
-        message = "Freebuff 登录服务返回了无效的登录会话"
-        with _FREEBUFF_LOGIN_LOCK:
-            _FREEBUFF_LOGIN.update({"run": _FREEBUFF_LOGIN.get("run", 0) + 1, "state": "error", "message": message})
-        return {"ok": False, "provider": "freebuff", "state": "error", "error": message}
-    with _FREEBUFF_LOGIN_LOCK:
-        run_id = _FREEBUFF_LOGIN.get("run", 0) + 1
-        _FREEBUFF_LOGIN.update({
-            "run": run_id,
-            "state": "waiting",
-            "message": "已在浏览器打开 Freebuff 登录页，完成登录后会自动同步。",
-            "loginUrl": login_url,
-            "fingerprintId": fingerprint_id,
-            "fingerprintHash": fingerprint_hash,
-            "expiresAt": str(expires_at),
-        })
-    threading.Thread(
-        target=_poll_freebuff_browser_login,
-        args=(run_id, fingerprint_id, fingerprint_hash, expires_at),
-        daemon=True,
-    ).start()
-    return {
-        "ok": True,
-        "provider": "freebuff",
-        "state": "waiting",
-        "loginUrl": login_url,
-        "verificationUri": login_url,
-        "message": "已在浏览器打开 Freebuff 登录页，完成登录后点击「检查登录状态」。",
-    }
-
-
-def _freebuff_login_state():
-    with _FREEBUFF_LOGIN_LOCK:
-        return dict(_FREEBUFF_LOGIN)
-
-
 def start_local_login(provider):
     if provider not in _LOCAL_PORTS:
         return {"ok": False, "error": "未知本地登录渠道"}
-    if provider == "freebuff":
-        return _start_freebuff_browser_login()
     app = _find_local_app(provider)
     if not app:
         return {"ok": False, "error": f"未找到 {provider} 桌面端登录器，请先安装对应客户端"}
@@ -2028,7 +1808,7 @@ def start_local_login(provider):
         subprocess.Popen([str(app)], cwd=str(app.parent), close_fds=True)
     except Exception as exc:
         return {"ok": False, "error": f"无法打开登录器：{exc}"}
-    label = "TeleAgent" if provider == "teleagent" else "Freebuff"
+    label = "TeleAgent"
     return {
         "ok": True,
         "provider": provider,
@@ -2040,16 +1820,6 @@ def start_local_login(provider):
 def local_login_status(provider):
     if _local_sidecar_ready(provider):
         return {"ok": True, "provider": provider, "state": "done"}
-    if provider == "freebuff":
-        state = _freebuff_login_state()
-        if state.get("state") == "waiting":
-            return {"ok": True, "provider": provider, "state": "pending", "message": "请在浏览器中完成 Freebuff 登录，完成后自动同步。"}
-        if state.get("state") == "error":
-            return {"ok": False, "provider": provider, "state": "error", "error": state.get("message") or "Freebuff 登录失败"}
-        problem = _freebuff_token_problem()
-        if problem:
-            return {"ok": False, "provider": provider, "state": "error", "error": problem}
-        return {"ok": True, "provider": provider, "state": "idle", "message": "点击「浏览器登录」打开 Freebuff 登录页。"}
     try:
         _local_setup_token(provider)
         _stop_local_sidecar(provider)

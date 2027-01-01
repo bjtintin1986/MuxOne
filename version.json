@@ -1,7 +1,7 @@
 {
-  "version": "1.5.7",
+  "version": "1.5.8",
   "channel": "release",
-  "notes": "MuxOne 1.5.7: Freebuff browser device login, plus unified cards, TeleAgent/Freebuff quotas, one-click quota refresh, and local login launchers.",
+  "notes": "MuxOne 1.5.8: removes the Freebuff reverse-proxy channel; keeps TRAE, Loomy, MiniMax Code, SCNet, DuMate and TeleAgent with unified cards, quotas and one-click refresh.",
   "files": [
     "muxone_server.py",
     "muxone_providers.py",
@@ -30,11 +30,6 @@
     "sidecars/teleagent/quota.mjs",
     "sidecars/teleagent/LICENSE",
     "sidecars/teleagent/setup-teleagent-sidecar.ps1",
-    "sidecars/teleagent/start-teleagent-sidecar.cmd",
-    "sidecars/freebuff/freebuff_sidecar.mjs",
-    "sidecars/freebuff/freebuff-system-prompt.txt",
-    "sidecars/freebuff/setup-freebuff-token.mjs",
-    "sidecars/freebuff/start-freebuff-sidecar.cmd",
-    "sidecars/freebuff/README.md"
+    "sidecars/teleagent/start-teleagent-sidecar.cmd"
   ]
 }

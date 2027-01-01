@@ -15,7 +15,6 @@ window.__ModuleLoader__.load({
       { id: "scnet", name: "SCNet", vendor: "超算互联网", icon: "SC", color: "#0f766e", connected: false, accounts: 0, connectedAccounts: 0, models: 6, modelsTotal: 6, enabled: true, rotation: "round-robin" },
       { id: "dumate", name: "DuMate", vendor: "百度千帆 · 桌面端", icon: "DM", color: "#1d4ed8", connected: true, accounts: 1, connectedAccounts: 1, models: 1, modelsTotal: 1, enabled: true, rotation: "local" },
       { id: "teleagent", name: "TeleAgent", vendor: "中国电信 · TeleAgent", icon: "TA", color: "#0ea5e9", connected: true, accounts: 1, connectedAccounts: 1, models: 3, modelsTotal: 3, enabled: true, rotation: "local", local: true },
-      { id: "freebuff", name: "Freebuff", vendor: "Codebuff · Freebuff", icon: "FB", color: "#f59e0b", connected: true, accounts: 1, connectedAccounts: 1, models: 6, modelsTotal: 6, enabled: true, rotation: "local", local: true },
     ];
 
     const CSS = `
@@ -207,7 +206,7 @@ window.__ModuleLoader__.load({
     }
 
     function ChannelManage({ channel, balance, onChanged, onRefreshBalances }) {
-      const localChannel = Boolean(channel.local || channel.id === "teleagent" || channel.id === "freebuff");
+      const localChannel = Boolean(channel.local || channel.id === "teleagent");
       const [accounts, setAccounts] = useState(null);
       const [token, setToken] = useState("");
       const [name, setName] = useState("");
@@ -492,7 +491,7 @@ window.__ModuleLoader__.load({
 
       return h("div", { className: "mxo_ch_manage", style: { marginLeft: "50px" } },
         h("div", { className: "mxo_ch_toolbar" },
-          h("button", { type: "button", className: "mxo_ch_tbtn", disabled: busy === "login" || (login && ["waiting", "pending"].includes(login.state)), onClick: () => { void startLogin(); } }, busy === "login" || (login && ["waiting", "pending"].includes(login.state)) ? (localChannel && channel.id !== "freebuff" ? "登录器中…" : "浏览器登录中…") : (localChannel ? (channel.id === "freebuff" ? "浏览器登录" : "登录器") : "添加账号")),
+          h("button", { type: "button", className: "mxo_ch_tbtn", disabled: busy === "login" || (login && ["waiting", "pending"].includes(login.state)), onClick: () => { void startLogin(); } }, busy === "login" || (login && ["waiting", "pending"].includes(login.state)) ? (localChannel ? "登录器中…" : "浏览器登录中…") : (localChannel ? "登录器" : "添加账号")),
           h("button", { type: "button", className: "mxo_ch_tbtn", disabled: true, title: "当前渠道暂不支持续期" }, "续期"),
           h("button", { type: "button", className: "mxo_ch_tbtn", disabled: busy === "refresh", onClick: async () => {
             setBusy("refresh");
@@ -978,7 +977,7 @@ window.__ModuleLoader__.load({
         h("div", { className: "mxo_head" },
           h("div", null,
             h("h2", { className: "mxo_title" }, "MuxOne Model Hub"),
-            h("p", { className: "mxo_desc" }, "七个渠道各自独立分组：TRAE (MuxOne)、Loomy (MuxOne)、MiniMax Code (MuxOne)、曙光 (MuxOne)、DuMate (MuxOne)、TeleAgent (MuxOne)、Freebuff (MuxOne)。每个渠道独立启停、独立账号池；TeleAgent 通过本机登录器授权，Freebuff 通过浏览器登录授权，DuMate 通过本机浏览器登录授权。"),
+            h("p", { className: "mxo_desc" }, "六个渠道各自独立分组：TRAE (MuxOne)、Loomy (MuxOne)、MiniMax Code (MuxOne)、曙光 (MuxOne)、DuMate (MuxOne)、TeleAgent (MuxOne)。每个渠道独立启停、独立账号池；TeleAgent 通过本机登录器授权，DuMate 通过本机浏览器登录授权。"),
           ),
           h("div", { className: "mxo_actions" },
             h("button", { type: "button", className: "mxo_btn", disabled: updateBusy, onClick: () => { void checkUpdate(); } }, updateBusy ? "检查中…" : "检查更新"),

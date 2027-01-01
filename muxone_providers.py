@@ -68,16 +68,6 @@ PROVIDER_META = {
         "baseUrl": "http://127.0.0.1:8788/v1",
         "local": True,
     },
-    "freebuff": {
-        "name": "Freebuff",
-        "vendor": "Codebuff · Freebuff",
-        "tagline": "本地 sidecar · 免费模型",
-        "icon": "FB",
-        "color": "#f59e0b",
-        "loginHint": "本地 sidecar 自动读取 Freebuff 登录态，无需填写 token",
-        "baseUrl": "http://127.0.0.1:18081/v1",
-        "local": True,
-    },
 }
 
 FALLBACK_MODELS = {
@@ -131,14 +121,6 @@ FALLBACK_MODELS = {
         {"id": "chat-pro", "name": "TeleAgent 智能", "contextWindow": 400000, "maxTokens": 65536},
         {"id": "chat-lite", "name": "TeleAgent 轻量", "contextWindow": 400000, "maxTokens": 65536},
         {"id": "chat-flash", "name": "TeleAgent 极速", "contextWindow": 400000, "maxTokens": 65536},
-    ],
-    "freebuff": [
-        {"id": "beam-1.0", "name": "Beam 1.0", "contextWindow": 128000, "maxTokens": 32768},
-        {"id": "flint-1.1", "name": "Flint 1.1", "contextWindow": 128000, "maxTokens": 32768},
-        {"id": "nemotron-3.5-lightning", "name": "Nemotron 3.5 Lightning", "contextWindow": 128000, "maxTokens": 32768},
-        {"id": "glyph-cluster", "name": "Glyph Cluster", "contextWindow": 128000, "maxTokens": 32768},
-        {"id": "solar-mini-4.5", "name": "Solar Mini 4.5", "contextWindow": 128000, "maxTokens": 32768},
-        {"id": "solar-pro-4", "name": "Solar Pro 4", "contextWindow": 128000, "maxTokens": 32768},
     ],
 }
 
@@ -1889,7 +1871,7 @@ def forward(provider, payload, model=None):
             elif provider == "trae":
                 entry = _get_model_entry("trae", model)
                 result = _chat_trae(account, payload, model, entry.get("function") if isinstance(entry, dict) else None)
-            elif provider in ("teleagent", "freebuff"):
+            elif provider == "teleagent":
                 result = _chat_local_sidecar(provider, payload, model)
             else:
                 raise ProviderError(400, "unsupported provider", "client")
@@ -2162,7 +2144,7 @@ def model_count(provider):
 
 def build_models(include_unconnected=False):
     out = []
-    for provider in ("loomy", "minimax", "trae", "teleagent", "freebuff"):
+    for provider in ("loomy", "minimax", "trae", "teleagent"):
         cfg = channel_cfg(provider)
         if not cfg.get("enabled", True):
             continue

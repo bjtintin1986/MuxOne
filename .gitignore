@@ -6,4 +6,3 @@ accounts/
 scratch*
 .env
 sidecars/teleagent/token.key
-sidecars/freebuff/freebuff-token.txt

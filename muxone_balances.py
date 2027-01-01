@@ -13,9 +13,8 @@ import muxone_providers as mp
 _CACHE = {}
 _LOCK = threading.RLock()
 _TTL = 60
-_NAMES = {"trae": "TRAE", "loomy": "Loomy", "minimax": "MiniMax Code", "teleagent": "TeleAgent", "freebuff": "Freebuff"}
+_NAMES = {"trae": "TRAE", "loomy": "Loomy", "minimax": "MiniMax Code", "teleagent": "TeleAgent"}
 _ROOT = Path(__file__).resolve().parent
-_FREEBUFF_UA = "ai-sdk/openai-compatible/0.0.0-test/codebuff ai-sdk/provider-utils/3.0.25 runtime/browser"
 
 
 def _num(value):
@@ -173,44 +172,9 @@ def _teleagent_balance():
     }
 
 
-def _freebuff_balance():
-    token_file = _ROOT / "sidecars" / "freebuff" / "freebuff-token.txt"
-    if not token_file.exists():
-        raise RuntimeError("尚未登录 Freebuff，请先通过登录器授权")
-    token = token_file.read_text(encoding="utf-8").strip()
-    if not token:
-        raise RuntimeError("Freebuff 登录状态为空")
-    try:
-        data = _get_json(
-            "https://www.codebuff.com/api/v1/freebuff/session",
-            {
-                "authorization": "Bearer " + token,
-                "user-agent": _FREEBUFF_UA,
-                "x-freebuff-client": "cli",
-                "x-freebuff-client-version": "0.2.39",
-                "accept": "application/json, text/event-stream",
-            },
-            timeout=20,
-        )
-    except urllib.error.HTTPError as exc:
-        if exc.code in (401, 403):
-            raise RuntimeError("Freebuff 登录已过期，请点击「登录器」重新授权") from exc
-        raise
-    freebucks = data.get("freebucks") if isinstance(data, dict) else {}
-    freebucks = freebucks if isinstance(freebucks, dict) else {}
-    daily = freebucks.get("daily") if isinstance(freebucks.get("daily"), dict) else {}
-    remain = daily.get("remaining")
-    if remain is None:
-        remain = freebucks.get("balance") or 0
-    total = daily.get("limit") or 0
-    used = daily.get("spent")
-    remain, total, used = _normalize_usage(remain, total, used)
-    if total <= 0:
-        total = remain
-    return {"remain": remain, "total": total, "used": used, "unit": "Freebucks", "name": "Freebuff 登录器"}
 
 
-_LOCAL_READERS = {"teleagent": _teleagent_balance, "freebuff": _freebuff_balance}
+_LOCAL_READERS = {"teleagent": _teleagent_balance}
 
 
 def local_provider_balances(provider):
@@ -304,7 +268,7 @@ def provider_balances(provider, label=None):
 
 def all_balances():
     return [provider_balances(provider) for provider in ("trae", "loomy", "minimax")] + [
-        local_provider_balances(provider) for provider in ("teleagent", "freebuff")
+        local_provider_balances(provider) for provider in ("teleagent",)
     ]
 
 

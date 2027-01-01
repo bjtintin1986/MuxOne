@@ -11,7 +11,6 @@ PROVIDER_DISPLAY = {
     "scnet": "曙光 (MuxOne)",
     "dumate": "DuMate (MuxOne)",
     "teleagent": "TeleAgent (MuxOne)",
-    "freebuff": "Freebuff (MuxOne)",
 }
 
 DEFAULT_LIMITS = {
@@ -21,8 +20,51 @@ DEFAULT_LIMITS = {
     "scnet": (1000000, 131072),
     "dumate": (192000, 128000),
     "teleagent": (400000, 65536),
-    "freebuff": (128000, 32768),
 }
+
+
+REMOVED_PROVIDERS = ("freebuff",)
+
+
+def _remove_provider_block(lines, provider):
+    key = "muxone-" + provider
+    start = None
+    indent = 0
+    for index, line in enumerate(lines):
+        if line.strip().startswith(key + ":"):
+            start = index
+            indent = len(line) - len(line.lstrip())
+            break
+    if start is None:
+        return lines, False
+    end = len(lines)
+    for pos in range(start + 1, len(lines)):
+        if not lines[pos].strip():
+            continue
+        leading = len(lines[pos]) - len(lines[pos].lstrip())
+        if leading <= indent:
+            end = pos
+            break
+    return lines[:start] + lines[end:], True
+
+
+def _remove_agent_default_for(lines, provider):
+    start = None
+    for index, line in enumerate(lines):
+        if re.match(r"^-\s*id:\s*agent-default-model\s*$", line):
+            start = index
+            break
+    if start is None:
+        return lines, False
+    end = len(lines)
+    for pos in range(start + 1, len(lines)):
+        if lines[pos].startswith("- "):
+            end = pos
+            break
+    block = "\n".join(lines[start:end])
+    if ("muxone-" + provider) in block or (provider + "/") in block:
+        return lines[:start] + lines[end:], True
+    return lines, False
 
 
 def _quote(value):
@@ -170,6 +212,11 @@ def sync_models(models, config_path=None):
             lines, did = _replace_provider_models(lines, display_name, by_provider[provider], provider)
             if not did:
                 lines, did = _insert_provider_block(lines, provider, display_name, by_provider[provider])
+            changed = changed or did
+        for provider in REMOVED_PROVIDERS:
+            lines, did = _remove_provider_block(lines, provider)
+            changed = changed or did
+            lines, did = _remove_agent_default_for(lines, provider)
             changed = changed or did
         if changed:
             path.write_text(newline.join(lines) + newline, encoding="utf-8", newline="")

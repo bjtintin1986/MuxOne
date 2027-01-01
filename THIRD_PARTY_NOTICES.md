@@ -4,11 +4,6 @@ The TeleAgent sidecar (`sidecars/teleagent/teleagent-shim.exe`) is built from
 [liao96312/teleagent-proxy](https://github.com/liao96312/teleagent-proxy),
 distributed under the MIT License. See `sidecars/teleagent/LICENSE`.
 
-The Freebuff sidecar speaks the Freebuff client protocol and uses the
-Freebuff client root system prompt solely to talk to the user's own locally
-authenticated Freebuff Desktop account. The prompt text is copied verbatim
-from the public Freebuff client and is not claimed to be original to MuxOne.
-
 The TRAE agent-v3 transport in this repository (`trae_agent_v3.py` and
 `trae_aes.py`) is adapted from
 [shuishuipingan/trae2api-hub](https://github.com/shuishuipingan/trae2api-hub),

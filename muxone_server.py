@@ -1873,7 +1873,7 @@ def _poll_freebuff_browser_login(run_id, fingerprint_id, fingerprint_hash, expir
         "fingerprintHash": fingerprint_hash,
         "expiresAt": str(expires_at),
     })
-    deadline = time.time() + 300
+    deadline = time.time() + 900
     try:
         while time.time() < deadline:
             with _FREEBUFF_LOGIN_LOCK:

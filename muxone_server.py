@@ -30,7 +30,7 @@ import muxone_updater as updater
 import muxone_usage as usage_stats
 import muxone_balances as balances
 
-VERSION = "1.6.1"
+VERSION = "1.6.2"
 ROOT = Path(__file__).resolve().parent
 ACCOUNTS_DIR = ROOT / "accounts"
 SCNET_PATH = ACCOUNTS_DIR / "scnet-keys.json"
@@ -897,7 +897,7 @@ async function verifyCode(){const phone=document.getElementById('phone').value.t
 def split_model(model):
     if isinstance(model, str) and "/" in model:
         provider, submodel = model.split("/", 1)
-        if provider in ("scnet", "dumate", "trae", "loomy", "minimax", "teleagent", "autoclaw", "quwork", "codearts", "lobsterai") and submodel:
+        if provider in ("scnet", "dumate", "trae", "loomy", "minimax", "teleagent", "autoclaw", "quwork", "codearts", "lobsterai", "officeace") and submodel:
             return provider, submodel
     return "scnet", model
 

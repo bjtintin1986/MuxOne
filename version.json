@@ -1,7 +1,7 @@
 {
-  "version": "1.6.1",
+  "version": "1.6.2",
   "channel": "release",
-  "notes": "MuxOne 1.6.1: adds LobsterAI (NetEase Youdao) desktop subscription channel with live model catalog and streaming, alongside new CodeArts Agent support.",
+  "notes": "MuxOne 1.6.2: adds OfficeAce (Huawei Cloud) desktop cloud models with live model catalog and OpenAI-compatible streaming, alongside the existing 10 channels.",
   "files": [
     "muxone_server.py",
     "muxone_providers.py",

@@ -91,6 +91,14 @@ PROVIDER_META = {
         "color": "#ef4444",
         "loginHint": "Use an active LobsterAI desktop access token",
     },
+    "officeace": {
+        "name": "OfficeAce",
+        "vendor": "华为云 · OfficeAce",
+        "tagline": "OfficeAce desktop cloud models",
+        "icon": "OA",
+        "color": "#f97316",
+        "loginHint": "Use an active OfficeAce desktop authorization header",
+    },
     "teleagent": {
         "name": "TeleAgent",
         "vendor": "中国电信 · TeleAgent",
@@ -221,6 +229,21 @@ FALLBACK_MODELS["lobsterai"] = [
 LOBSTERAI_API_BASE = "https://lobsterai-server.youdao.com"
 LOBSTERAI_PROXY_API = LOBSTERAI_API_BASE + "/api/proxy/v1"
 LOBSTERAI_USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36"
+OFFICEACE_MODEL_IDS = [
+    "kimi-k3.1-pro-highspeed", "kimi-k3", "glm-5.2-router", "glm-5.3-router", "kimi-k3-test-1009",
+    "glm-5.4", "kimi-k3.1-pro", "qwen3-32b", "glm-5.2", "deepseek-v4.1-flash-0930", "glm-5.3",
+    "deepseek-v4.1-flash-qianfan", "deepseek-v4-pro", "glm-5.2-a3", "deepseek-v4-flash",
+    "deepseek-v4.1-flash-bnt", "deepseek-v4.1-flash", "GLM-5.4", "glm-x-preview-1224",
+    "openpangu-2.1-pro", "glm-5.2-harmony", "deepseek-v4.1-flash-1017-host", "glm-5.3-officemate",
+    "glm-5.3-flash", "deepseek-v4-flash-0731", "kimi-k3-1019", "glm.5.2-arkts-spark",
+    "deepseek-v4.1-flash-1214", "deepseek-v4.1-flash-1017", "glm-5.3-test",
+]
+FALLBACK_MODELS["officeace"] = [
+    {"id": mid, "name": mid, "contextWindow": 1048576, "maxTokens": 65536}
+    for mid in OFFICEACE_MODEL_IDS
+]
+OFFICEACE_API_BASE = "https://modelgw-0011.officeace.cn-southwest-2.huaweicloud-agentarts.com/v2"
+OFFICEACE_USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36"
 AUTOCLAW_PROXY_BASE = AUTOCLAW_API + "/autoclaw-proxy/proxy/autoclaw"
 AUTOCLAW_MODEL_CONFIG = AUTOCLAW_API + "/autoclaw-proxy/proxy/autoclaw-model-config"
 AUTOCLAW_APP_ID = "100003"
@@ -438,7 +461,7 @@ def _mark_failure(account, message, model="", kind="", retry_after_ms=0):
 
 
 def _account_usable(account, model):
-    if not account.get("enabled", True) or not (account.get("token") or account.get("access_key_id")):
+    if not account.get("enabled", True) or not (account.get("token") or account.get("access_key_id") or account.get("authorization")):
         return False
     now = int(time.time() * 1000)
     if int(account.get("coolingUntil") or 0) > now:
@@ -2635,6 +2658,68 @@ def _chat_lobsterai(account, payload, model):
     return ProviderResult(200, "application/json", _to_bytes_json(obj), account.get("name") or "")
 
 
+def _officeace_headers(account):
+    headers = {
+        "Authorization": str(account.get("authorization") or "").strip(),
+        "Content-Type": "application/json",
+        "Accept": "text/event-stream",
+        "User-Agent": OFFICEACE_USER_AGENT,
+        "x-officeace-client": "pc",
+    }
+    return headers
+
+
+def _officeace_list_models(account):
+    headers = _officeace_headers(account)
+    headers["Accept"] = "application/json"
+    req = urllib.request.Request(OFFICEACE_API_BASE + "/models", headers=headers, method="GET")
+    with urllib.request.urlopen(req, timeout=20, context=ssl.create_default_context()) as resp:
+        payload = _safe_json(resp) or {}
+    rows = payload.get("data") if isinstance(payload, dict) else []
+    out = []
+    for item in rows or []:
+        if not isinstance(item, dict):
+            continue
+        mid = str(item.get("id") or "").strip()
+        if mid:
+            out.append({"id": mid, "name": str(item.get("name") or mid).strip()})
+    return out
+
+
+def _officeace_openai_response(account, payload, model):
+    body = dict(payload or {})
+    body["model"] = model
+    body["stream"] = True
+    raw = json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    req = urllib.request.Request(
+        OFFICEACE_API_BASE + "/chat/completions",
+        data=raw,
+        headers=_officeace_headers(account),
+        method="POST",
+    )
+    return urllib.request.urlopen(req, timeout=600, context=ssl.create_default_context())
+
+
+def _chat_officeace(account, payload, model):
+    stream = bool(payload.get("stream"))
+    try:
+        resp = _officeace_openai_response(account, payload, model)
+    except urllib.error.HTTPError as exc:
+        body = _error_text(exc)
+        raise ProviderError(exc.code, body, _classify_status(exc.code, body, "officeace")) from exc
+    except Exception as exc:
+        raise ProviderError(502, str(exc), "server") from exc
+    if stream:
+        return ProviderResult(200, "text/event-stream", resp, account.get("name") or "")
+    try:
+        obj = _codearts_collect(resp, model, "OfficeAce")
+    except ProviderError:
+        raise
+    except Exception as exc:
+        raise ProviderError(502, str(exc), "server") from exc
+    return ProviderResult(200, "application/json", _to_bytes_json(obj), account.get("name") or "")
+
+
 def _chat_loomy(account, payload, model):
     try:
         resp = _loomy_openai_response(account, payload, model)
@@ -2890,6 +2975,8 @@ def forward(provider, payload, model=None):
                 result = _chat_codearts(account, payload, model)
             elif provider == "lobsterai":
                 result = _chat_lobsterai(account, payload, model)
+            elif provider == "officeace":
+                result = _chat_officeace(account, payload, model)
             else:
                 raise ProviderError(400, "unsupported provider", "client")
         except ProviderError as exc:
@@ -3157,6 +3244,11 @@ def fetch_remote_models(provider):
             return _lobsterai_list_models(account)
         except Exception:
             return []
+    if provider == "officeace":
+        try:
+            return _officeace_list_models(account)
+        except Exception:
+            return []
     return []
 
 
@@ -3181,11 +3273,11 @@ def model_count(provider):
 
 def build_models(include_unconnected=False):
     out = []
-    for provider in ("loomy", "minimax", "trae", "teleagent", "autoclaw", "quwork", "codearts", "lobsterai"):
+    for provider in ("loomy", "minimax", "trae", "teleagent", "autoclaw", "quwork", "codearts", "lobsterai", "officeace"):
         cfg = channel_cfg(provider)
         if not cfg.get("enabled", True):
             continue
-        has_account = any(a.get("enabled", True) and (a.get("token") or a.get("access_key_id")) for a in cfg.get("accounts") or [])
+        has_account = any(a.get("enabled", True) and (a.get("token") or a.get("access_key_id") or a.get("authorization")) for a in cfg.get("accounts") or [])
         if not include_unconnected and not has_account:
             continue
         items = provider_models(provider, fetch=True)
@@ -3214,7 +3306,7 @@ def channel_summaries():
     for provider, meta in PROVIDER_META.items():
         cfg = channel_cfg(provider)
         accounts = cfg.get("accounts") or []
-        connected = sum(1 for a in accounts if a.get("enabled", True) and (a.get("token") or a.get("access_key_id")))
+        connected = sum(1 for a in accounts if a.get("enabled", True) and (a.get("token") or a.get("access_key_id") or a.get("authorization")))
         if meta.get("local"):
             connected = 1 if _local_sidecar_models(provider) else 0
         model_items = provider_models(provider, fetch=True)

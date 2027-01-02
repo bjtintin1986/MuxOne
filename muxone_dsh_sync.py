@@ -15,6 +15,7 @@ PROVIDER_DISPLAY = {
     "quwork": "QuWork (MuxOne)",
     "codearts": "CodeArts (MuxOne)",
     "lobsterai": "LobsterAI (MuxOne)",
+    "officeace": "OfficeAce (MuxOne)",
 }
 
 DEFAULT_LIMITS = {
@@ -28,6 +29,7 @@ DEFAULT_LIMITS = {
     "quwork": (1000000, 384000),
     "codearts": (1048576, 131072),
     "lobsterai": (200000, 32768),
+    "officeace": (1048576, 65536),
 }
 
 

@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import hmac
 import json
 import secrets
 import ssl
@@ -73,6 +74,22 @@ PROVIDER_META = {
         "icon": "QW",
         "color": "#0f766e",
         "loginHint": "Paste QuWork llm token (sk-...) from the desktop session",
+    },
+    "codearts": {
+        "name": "CodeArts",
+        "vendor": "Huawei · CodeArts Agent",
+        "tagline": "Huawei CodeArts Agent cloud models",
+        "icon": "CA",
+        "color": "#c7000b",
+        "loginHint": "Use browser authorization to sign in to CodeArts Agent",
+    },
+    "lobsterai": {
+        "name": "LobsterAI",
+        "vendor": "NetEase Youdao · LobsterAI",
+        "tagline": "LobsterAI desktop subscription models",
+        "icon": "LA",
+        "color": "#ef4444",
+        "loginHint": "Use an active LobsterAI desktop access token",
     },
     "teleagent": {
         "name": "TeleAgent",
@@ -179,6 +196,31 @@ TRAE_LSCBD_PLATFORM = "windows"
 TRAE_CHAT_REFERER = "https://www.trae.cn/"
 TRAE_PLUGIN_CONTEXT = '{"version":1,"product_name":"ide","package_type":"stable","client_version":"3.4.46","os":"windows"}'
 AUTOCLAW_API = "https://autoglm-acceleration-api.zhipuai.cn"
+FALLBACK_MODELS["codearts"] = [
+    {"id": "deepseek-v4.1-flash-1017", "name": "DeepSeek V4.1 Flash 1017", "contextWindow": 1048576, "maxTokens": 65536},
+    {"id": "deepseek-v4.1-flash", "name": "DeepSeek V4.1 Flash", "contextWindow": 1048576, "maxTokens": 65536},
+    {"id": "glm-5.3-flash", "name": "GLM-5.3 Flash", "contextWindow": 1048576, "maxTokens": 65536},
+    {"id": "kimi-k3.1-pro", "name": "Kimi K3.1 Pro", "contextWindow": 262144, "maxTokens": 65536},
+    {"id": "kimi-k3", "name": "Kimi K3", "contextWindow": 262144, "maxTokens": 65536},
+]
+CODEARTS_SNAP_HOST = "https://snap-access.cn-north-4.myhuaweicloud.com"
+CODEARTS_CHAT_API = CODEARTS_SNAP_HOST + "/api/v2/chat/completions"
+CODEARTS_MODELS_API = CODEARTS_SNAP_HOST + "/v1/model/builtin"
+CODEARTS_USER_AGENT = "ai-sdk/provider-utils/4.0.21 runtime/bun/1.4.4"
+CODEARTS_SNAP_HEADERS = {"Agent-Type": "PromptCenter", "X-Language": "zh-cn", "lang": "en"}
+FALLBACK_MODELS["lobsterai"] = [
+    {"id": "yd-fast", "name": "极速", "contextWindow": 200000, "maxTokens": 32768},
+    {"id": "deepseek-flash", "name": "DeepSeek-V4.1-Flash", "contextWindow": 200000, "maxTokens": 32768},
+    {"id": "deepseek-v4-pro", "name": "DeepSeek-V4-Pro", "contextWindow": 200000, "maxTokens": 32768},
+    {"id": "glm-5.3-flashx", "name": "GLM-5.3-FlashX", "contextWindow": 200000, "maxTokens": 32768},
+    {"id": "glm-5.3-flash", "name": "GLM-5.3-Flash", "contextWindow": 200000, "maxTokens": 32768},
+    {"id": "MiniMax-M3", "name": "MiniMax-M3", "contextWindow": 200000, "maxTokens": 32768},
+    {"id": "deepseek-v4-flash-vision-exp", "name": "DeepSeek-V4-Flash-Vision-Exp", "contextWindow": 200000, "maxTokens": 32768},
+    {"id": "deepseek-v4-flash", "name": "DeepSeek-V4-Flash", "contextWindow": 200000, "maxTokens": 32768},
+]
+LOBSTERAI_API_BASE = "https://lobsterai-server.youdao.com"
+LOBSTERAI_PROXY_API = LOBSTERAI_API_BASE + "/api/proxy/v1"
+LOBSTERAI_USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36"
 AUTOCLAW_PROXY_BASE = AUTOCLAW_API + "/autoclaw-proxy/proxy/autoclaw"
 AUTOCLAW_MODEL_CONFIG = AUTOCLAW_API + "/autoclaw-proxy/proxy/autoclaw-model-config"
 AUTOCLAW_APP_ID = "100003"
@@ -289,7 +331,7 @@ def account_view(provider, account):
         "provider": provider,
         "name": account.get("name") or account.get("id"),
         "enabled": bool(account.get("enabled", True)),
-        "connected": bool(account.get("token")),
+        "connected": bool(account.get("token") or account.get("access_key_id")),
         "requests": int(account.get("requests") or 0),
         "coolingDown": cooling,
         "coolingUntil": int(account.get("coolingUntil") or 0),
@@ -396,7 +438,7 @@ def _mark_failure(account, message, model="", kind="", retry_after_ms=0):
 
 
 def _account_usable(account, model):
-    if not account.get("enabled", True) or not account.get("token"):
+    if not account.get("enabled", True) or not (account.get("token") or account.get("access_key_id")):
         return False
     now = int(time.time() * 1000)
     if int(account.get("coolingUntil") or 0) > now:
@@ -2277,6 +2319,322 @@ def _chat_quwork(account, payload, model):
     return ProviderResult(200, "application/json", _to_bytes_json(obj), account.get("name") or "")
 
 
+def _codearts_value(account, key):
+    value = account.get(key)
+    if value is None and isinstance(account.get("cred"), dict):
+        value = account["cred"].get(key)
+    return value
+
+
+def _codearts_rfc3986(text):
+    return urllib.parse.quote(str(text), safe="-_.~")
+
+
+def _codearts_session_id(account):
+    seed = _codearts_value(account, "session_id") or _codearts_value(account, "access_key_id") or ""
+    return hashlib.sha256(("codearts-session:" + str(seed)).encode("utf-8")).hexdigest()[:32]
+
+
+def _codearts_signed_headers(account, method, url, body=b"", extra_headers=None):
+    parsed = urllib.parse.urlparse(url)
+    uri = parsed.path or "/"
+    if not uri.endswith("/"):
+        uri += "/"
+    query_pairs = urllib.parse.parse_qsl(parsed.query, keep_blank_values=True)
+    query_pairs.sort(key=lambda kv: (kv[0], kv[1]))
+    canonical_query = "&".join(
+        _codearts_rfc3986(k) + "=" + _codearts_rfc3986(v) for k, v in query_pairs
+    )
+    stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+    payload_hash = hashlib.sha256(body or b"").hexdigest()
+    headers = {
+        "host": parsed.netloc,
+        "x-sdk-date": stamp,
+        "x-sdk-content-sha256": payload_hash,
+    }
+    security_token = str(_codearts_value(account, "security_token") or "").strip()
+    if security_token:
+        headers["x-security-token"] = security_token
+    for key, value in (extra_headers or {}).items():
+        headers[str(key).lower()] = str(value).strip()
+    if str(method).upper() != "GET" and "content-type" not in headers:
+        headers["content-type"] = "application/json"
+    keys = sorted(headers)
+    lines = [key + ":" + headers[key] for key in keys]
+    canonical = "\n".join([
+        str(method).upper(),
+        uri,
+        canonical_query,
+        "\n".join(lines),
+        "",
+        ";".join(keys),
+        payload_hash,
+    ])
+    canonical_hash = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    string_to_sign = "SDK-HMAC-SHA256\n" + stamp + "\n" + canonical_hash
+    secret = str(_codearts_value(account, "secret_access_key") or "").strip()
+    signature = hmac.new(secret.encode("utf-8"), string_to_sign.encode("utf-8"), hashlib.sha256).hexdigest()
+    access = str(_codearts_value(account, "access_key_id") or "").strip()
+    headers["Authorization"] = "SDK-HMAC-SHA256 Access=%s,SignedHeaders=%s,Signature=%s" % (
+        access,
+        ";".join(keys),
+        signature,
+    )
+    return headers
+
+
+def _codearts_request(account, method, url, body=None, extra_headers=None, timeout=600):
+    raw = b"" if body is None else (body if isinstance(body, (bytes, bytearray)) else json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
+    signed = _codearts_signed_headers(account, method, url, raw, extra_headers)
+    sent = {key: value for key, value in signed.items() if key != "host"}
+    sent["User-Agent"] = CODEARTS_USER_AGENT
+    data = None if str(method).upper() == "GET" else raw
+    req = urllib.request.Request(url, data=data, headers=sent, method=str(method).upper())
+    session_id = _codearts_session_id(account)
+    if session_id:
+        req.add_header("x-ot-session-id", session_id)
+    return urllib.request.urlopen(req, timeout=timeout, context=ssl.create_default_context())
+
+
+def _codearts_list_models(account):
+    extra = dict(CODEARTS_SNAP_HEADERS)
+    extra["Content-Type"] = "application/json"
+    extra["Accept"] = "application/json"
+    req_headers = _codearts_signed_headers(account, "GET", CODEARTS_MODELS_API, b"", extra)
+    sent = {key: value for key, value in req_headers.items() if key != "host"}
+    sent["User-Agent"] = CODEARTS_USER_AGENT
+    req = urllib.request.Request(CODEARTS_MODELS_API, headers=sent, method="GET")
+    resp = urllib.request.urlopen(req, timeout=20, context=ssl.create_default_context())
+    payload = _safe_json(resp) or {}
+    rows = payload.get("builtinModels")
+    if not isinstance(rows, list):
+        rows = payload.get("models")
+    if not isinstance(rows, list):
+        rows = (payload.get("data") or {}).get("models") or []
+    out = []
+    for item in rows or []:
+        if not isinstance(item, dict):
+            continue
+        mid = str(item.get("modelId") or item.get("model_id") or item.get("id") or "").strip()
+        if not mid:
+            continue
+        name = str(item.get("modelName") or item.get("name") or mid).strip()
+        row = {"id": mid, "name": name}
+        context = item.get("context_window") or item.get("contextWindow")
+        if context:
+            row["contextWindow"] = int(context)
+        max_tokens = item.get("max_tokens") or item.get("maxTokens")
+        if max_tokens:
+            row["maxTokens"] = int(max_tokens)
+        out.append(row)
+    return out
+
+
+def _codearts_prepare_chat_body(payload, model):
+    body = dict(payload or {})
+    body["model"] = model
+    effort = str(body.get("reasoning_effort") or "").strip().lower()
+    if effort:
+        body.pop("reasoning_effort", None)
+        if body.get("thinking") is None:
+            body["thinking"] = {"type": "disabled" if effort in ("none", "off", "disabled") else "enabled"}
+    elif body.get("thinking") is None:
+        body["thinking"] = {"type": "enabled"}
+    if isinstance(body.get("thinking"), str):
+        body["thinking"] = {"type": body["thinking"]}
+    for key in ("max_tokens", "max_completion_tokens"):
+        value = body.get(key)
+        if isinstance(value, (int, float)) and value > 65536:
+            body[key] = 65536
+    if isinstance(body.get("max_completion_tokens"), (int, float)):
+        if not isinstance(body.get("max_tokens"), (int, float)):
+            body["max_tokens"] = int(body["max_completion_tokens"])
+        body.pop("max_completion_tokens", None)
+    body.pop("stop", None)
+    tools = body.get("tools")
+    if isinstance(tools, list) and tools and body.get("tool_stream") is None and "glm" in model.lower():
+        body["tool_stream"] = True
+    body["stream"] = True
+    return body
+
+
+def _codearts_openai_response(account, payload, model):
+    body = _codearts_prepare_chat_body(payload, model)
+    raw = json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    extra = dict(CODEARTS_SNAP_HEADERS)
+    extra["Content-Type"] = "application/json"
+    extra["Accept"] = "text/event-stream"
+    return _codearts_request(account, "POST", CODEARTS_CHAT_API, raw, extra, timeout=600)
+
+
+def _codearts_collect(resp, model, label="CodeArts"):
+    raw = resp.read()
+    text = raw.decode("utf-8", "replace") if isinstance(raw, (bytes, bytearray)) else str(raw)
+    answer = ""
+    tool_calls = []
+    usage = None
+    finish = "stop"
+    saw_finish = False
+    for line in text.replace("\r\n", "\n").split("\n"):
+        if not line.startswith("data:"):
+            continue
+        data = line[5:].strip()
+        if not data:
+            continue
+        if data == "[DONE]":
+            break
+        try:
+            event = json.loads(data)
+        except Exception:
+            continue
+        if not isinstance(event, dict):
+            continue
+        if event.get("error_code") or event.get("error_msg"):
+            raise ProviderError(502, json.dumps(event, ensure_ascii=False), "server")
+        if isinstance(event.get("usage"), dict):
+            usage = event["usage"]
+        choices = event.get("choices")
+        if not isinstance(choices, list) or not choices:
+            continue
+        choice = choices[0] or {}
+        delta = choice.get("delta") or {}
+        if isinstance(delta.get("content"), str):
+            answer += delta["content"]
+        for tc in delta.get("tool_calls") or []:
+            if not isinstance(tc, dict):
+                continue
+            index = tc.get("index")
+            if not isinstance(index, int) or index < 0:
+                index = len(tool_calls)
+            while len(tool_calls) <= index:
+                tool_calls.append({"id": "", "type": "function", "function": {"name": "", "arguments": ""}})
+            cur = tool_calls[index]
+            if tc.get("id"):
+                cur["id"] = tc["id"]
+            fn = tc.get("function") or {}
+            if fn.get("name"):
+                cur["function"]["name"] += fn["name"]
+            if fn.get("arguments"):
+                cur["function"]["arguments"] += fn["arguments"]
+        if choice.get("finish_reason"):
+            finish = choice["finish_reason"]
+            saw_finish = True
+    if not answer and not tool_calls:
+        raise ProviderError(502, label + " returned an empty response", "server")
+    if not saw_finish and tool_calls:
+        finish = "tool_calls"
+    message = {"role": "assistant", "content": answer}
+    if tool_calls:
+        message["tool_calls"] = [tc for tc in tool_calls if tc]
+    result = {
+        "id": "chatcmpl-" + secrets.token_hex(8),
+        "object": "chat.completion",
+        "created": int(time.time()),
+        "model": model,
+        "choices": [{"index": 0, "message": message, "finish_reason": finish}],
+    }
+    if usage:
+        result["usage"] = usage
+    return result
+
+
+def _chat_codearts(account, payload, model):
+    stream = bool(payload.get("stream"))
+    try:
+        resp = _codearts_openai_response(account, payload, model)
+    except urllib.error.HTTPError as exc:
+        body = _error_text(exc)
+        raise ProviderError(exc.code, body, _classify_status(exc.code, body, "codearts")) from exc
+    except Exception as exc:
+        raise ProviderError(502, str(exc), "server") from exc
+    if stream:
+        return ProviderResult(200, "text/event-stream", resp, account.get("name") or "")
+    try:
+        obj = _codearts_collect(resp, model)
+    except ProviderError:
+        raise
+    except Exception as exc:
+        raise ProviderError(502, str(exc), "server") from exc
+    return ProviderResult(200, "application/json", _to_bytes_json(obj), account.get("name") or "")
+
+
+def _lobsterai_list_models(account):
+    device_id = str(account.get("device_id") or "").strip()
+    if not device_id:
+        return []
+    headers = {
+        "Authorization": "Bearer " + str(account.get("token") or "").strip(),
+        "Accept": "application/json",
+        "User-Agent": LOBSTERAI_USER_AGENT,
+    }
+    for field, header in (
+        ("device_credential", "x-remote-device-credential"),
+        ("remote_data_space_id", "x-remote-data-space-id"),
+        ("remote_data_generation", "x-remote-data-generation"),
+        ("remote_projection_version", "x-remote-projection-version"),
+        ("remote_sync_diagnostics", "x-remote-sync-diagnostics"),
+    ):
+        value = account.get(field)
+        if value:
+            headers[header] = str(value)
+    url = LOBSTERAI_API_BASE + "/api/remote/v1/devices/" + urllib.parse.quote(device_id) + "/models"
+    req = urllib.request.Request(url, headers=headers, method="GET")
+    with urllib.request.urlopen(req, timeout=20, context=ssl.create_default_context()) as resp:
+        payload = _safe_json(resp) or {}
+    data = payload.get("data") if isinstance(payload, dict) else {}
+    rows = data.get("items") if isinstance(data, dict) else []
+    out = []
+    for item in rows or []:
+        if not isinstance(item, dict) or item.get("available") is False:
+            continue
+        mid = str(item.get("modelId") or item.get("id") or "").strip()
+        if not mid:
+            continue
+        out.append({"id": mid, "name": str(item.get("displayName") or mid).strip()})
+    return out
+
+
+def _lobsterai_openai_response(account, payload, model):
+    body = dict(payload or {})
+    body["model"] = model
+    body["stream"] = True
+    raw = json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    token = str(account.get("token") or "").strip()
+    headers = {
+        "Authorization": "Bearer " + token,
+        "Content-Type": "application/json",
+        "Accept": "text/event-stream",
+        "User-Agent": LOBSTERAI_USER_AGENT,
+    }
+    req = urllib.request.Request(
+        LOBSTERAI_PROXY_API + "/chat/completions",
+        data=raw,
+        headers=headers,
+        method="POST",
+    )
+    return urllib.request.urlopen(req, timeout=600, context=ssl.create_default_context())
+
+
+def _chat_lobsterai(account, payload, model):
+    stream = bool(payload.get("stream"))
+    try:
+        resp = _lobsterai_openai_response(account, payload, model)
+    except urllib.error.HTTPError as exc:
+        body = _error_text(exc)
+        raise ProviderError(exc.code, body, _classify_status(exc.code, body, "lobsterai")) from exc
+    except Exception as exc:
+        raise ProviderError(502, str(exc), "server") from exc
+    if stream:
+        return ProviderResult(200, "text/event-stream", resp, account.get("name") or "")
+    try:
+        obj = _codearts_collect(resp, model, "LobsterAI")
+    except ProviderError:
+        raise
+    except Exception as exc:
+        raise ProviderError(502, str(exc), "server") from exc
+    return ProviderResult(200, "application/json", _to_bytes_json(obj), account.get("name") or "")
+
+
 def _chat_loomy(account, payload, model):
     try:
         resp = _loomy_openai_response(account, payload, model)
@@ -2528,6 +2886,10 @@ def forward(provider, payload, model=None):
                 result = _chat_autoclaw(account, payload, model)
             elif provider == "quwork":
                 result = _chat_quwork(account, payload, model)
+            elif provider == "codearts":
+                result = _chat_codearts(account, payload, model)
+            elif provider == "lobsterai":
+                result = _chat_lobsterai(account, payload, model)
             else:
                 raise ProviderError(400, "unsupported provider", "client")
         except ProviderError as exc:
@@ -2568,7 +2930,7 @@ def _get_cache(provider, ttl=_model_cache_ttl):
 def _first_account(provider):
     cfg = channel_cfg(provider)
     for account in cfg.get("accounts", []):
-        if account.get("enabled", True) and account.get("token"):
+        if account.get("enabled", True) and (account.get("token") or account.get("access_key_id")):
             return account
     return None
 
@@ -2785,6 +3147,16 @@ def fetch_remote_models(provider):
             return _quwork_list_models(account)
         except Exception:
             return []
+    if provider == "codearts":
+        try:
+            return _codearts_list_models(account)
+        except Exception:
+            return []
+    if provider == "lobsterai":
+        try:
+            return _lobsterai_list_models(account)
+        except Exception:
+            return []
     return []
 
 
@@ -2809,11 +3181,11 @@ def model_count(provider):
 
 def build_models(include_unconnected=False):
     out = []
-    for provider in ("loomy", "minimax", "trae", "teleagent", "autoclaw", "quwork"):
+    for provider in ("loomy", "minimax", "trae", "teleagent", "autoclaw", "quwork", "codearts", "lobsterai"):
         cfg = channel_cfg(provider)
         if not cfg.get("enabled", True):
             continue
-        has_account = any(a.get("enabled", True) and a.get("token") for a in cfg.get("accounts") or [])
+        has_account = any(a.get("enabled", True) and (a.get("token") or a.get("access_key_id")) for a in cfg.get("accounts") or [])
         if not include_unconnected and not has_account:
             continue
         items = provider_models(provider, fetch=True)
@@ -2842,7 +3214,7 @@ def channel_summaries():
     for provider, meta in PROVIDER_META.items():
         cfg = channel_cfg(provider)
         accounts = cfg.get("accounts") or []
-        connected = sum(1 for a in accounts if a.get("enabled", True) and a.get("token"))
+        connected = sum(1 for a in accounts if a.get("enabled", True) and (a.get("token") or a.get("access_key_id")))
         if meta.get("local"):
             connected = 1 if _local_sidecar_models(provider) else 0
         model_items = provider_models(provider, fetch=True)

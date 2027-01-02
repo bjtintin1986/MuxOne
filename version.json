@@ -1,7 +1,7 @@
 {
-  "version": "1.5.9",
+  "version": "1.6.1",
   "channel": "release",
-  "notes": "MuxOne 1.5.9: adds AutoClaw and QuWork desktop gateway channels with live model catalogs, streaming and native request translation.",
+  "notes": "MuxOne 1.6.1: adds LobsterAI (NetEase Youdao) desktop subscription channel with live model catalog and streaming, alongside new CodeArts Agent support.",
   "files": [
     "muxone_server.py",
     "muxone_providers.py",

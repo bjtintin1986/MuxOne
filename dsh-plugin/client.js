@@ -17,6 +17,8 @@ window.__ModuleLoader__.load({
       { id: "teleagent", name: "TeleAgent", vendor: "中国电信 · TeleAgent", icon: "TA", color: "#0ea5e9", connected: true, accounts: 1, connectedAccounts: 1, models: 3, modelsTotal: 3, enabled: true, rotation: "local", local: true },
       { id: "autoclaw", name: "AutoClaw", vendor: "智谱 · AutoClaw", icon: "AC", color: "#7c3aed", connected: true, accounts: 1, connectedAccounts: 1, models: 7, modelsTotal: 7, enabled: true, rotation: "priority" },
       { id: "quwork", name: "QuWork", vendor: "QuWork · 云模型", icon: "QW", color: "#0f766e", connected: true, accounts: 1, connectedAccounts: 1, models: 72, modelsTotal: 72, enabled: true, rotation: "priority" },
+      { id: "codearts", name: "CodeArts", vendor: "Huawei · CodeArts Agent", icon: "CA", color: "#c7000b", connected: true, accounts: 1, connectedAccounts: 1, models: 11, modelsTotal: 11, enabled: true, rotation: "priority" },
+      { id: "lobsterai", name: "LobsterAI", vendor: "NetEase Youdao · LobsterAI", icon: "LA", color: "#ef4444", connected: true, accounts: 1, connectedAccounts: 1, models: 8, modelsTotal: 8, enabled: true, rotation: "priority" },
     ];
 
     const CSS = `

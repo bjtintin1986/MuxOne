@@ -15,6 +15,8 @@ window.__ModuleLoader__.load({
       { id: "scnet", name: "SCNet", vendor: "超算互联网", icon: "SC", color: "#0f766e", connected: false, accounts: 0, connectedAccounts: 0, models: 6, modelsTotal: 6, enabled: true, rotation: "round-robin" },
       { id: "dumate", name: "DuMate", vendor: "百度千帆 · 桌面端", icon: "DM", color: "#1d4ed8", connected: true, accounts: 1, connectedAccounts: 1, models: 1, modelsTotal: 1, enabled: true, rotation: "local" },
       { id: "teleagent", name: "TeleAgent", vendor: "中国电信 · TeleAgent", icon: "TA", color: "#0ea5e9", connected: true, accounts: 1, connectedAccounts: 1, models: 3, modelsTotal: 3, enabled: true, rotation: "local", local: true },
+      { id: "autoclaw", name: "AutoClaw", vendor: "智谱 · AutoClaw", icon: "AC", color: "#7c3aed", connected: true, accounts: 1, connectedAccounts: 1, models: 7, modelsTotal: 7, enabled: true, rotation: "priority" },
+      { id: "quwork", name: "QuWork", vendor: "QuWork · 云模型", icon: "QW", color: "#0f766e", connected: true, accounts: 1, connectedAccounts: 1, models: 72, modelsTotal: 72, enabled: true, rotation: "priority" },
     ];
 
     const CSS = `

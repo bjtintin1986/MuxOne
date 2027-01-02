@@ -56,16 +56,35 @@ function send(res, status, payload) {
   res.end(body);
 }
 
-async function gatewayJson(path, options) {
-  const response = await fetch(GATEWAY + path, options);
-  const text = await response.text();
-  let payload;
-  try {
-    payload = text ? JSON.parse(text) : {};
-  } catch {
-    payload = { ok: false, error: text || `HTTP ${response.status}` };
+async function gatewayJson(path, options = {}) {
+  const method = String(options.method || "GET").toUpperCase();
+  let lastError;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    try {
+      const response = await fetch(GATEWAY + path, options);
+      const text = await response.text();
+      let payload;
+      try {
+        payload = text ? JSON.parse(text) : {};
+      } catch {
+        payload = { ok: false, error: text || `HTTP ${response.status}` };
+      }
+      if (response.status >= 500 && method === "GET" && attempt < 3) {
+        lastError = new Error(`HTTP ${response.status}`);
+        await sleep(250 * (attempt + 1));
+        continue;
+      }
+      return { status: response.status, payload };
+    } catch (error) {
+      lastError = error;
+      if (attempt < 3) {
+        await sleep(250 * (attempt + 1));
+        continue;
+      }
+      throw error;
+    }
   }
-  return { status: response.status, payload };
+  throw lastError;
 }
 
 function sleep(ms) {
@@ -527,7 +546,7 @@ function startTraeLogin() {
         x_device_brand: "PC",
         x_device_type: "PC",
         x_os_version: "1.0",
-        x_app_version: "3.4.38",
+        x_app_version: "3.4.46",
         x_app_type: "stable",
       });
       const loginUrl = "https://www.trae.cn/authorization?" + params.toString();

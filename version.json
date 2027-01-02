@@ -1,7 +1,7 @@
 {
-  "version": "1.5.8",
+  "version": "1.5.9",
   "channel": "release",
-  "notes": "MuxOne 1.5.8: removes the Freebuff reverse-proxy channel; keeps TRAE, Loomy, MiniMax Code, SCNet, DuMate and TeleAgent with unified cards, quotas and one-click refresh.",
+  "notes": "MuxOne 1.5.9: adds AutoClaw and QuWork desktop gateway channels with live model catalogs, streaming and native request translation.",
   "files": [
     "muxone_server.py",
     "muxone_providers.py",

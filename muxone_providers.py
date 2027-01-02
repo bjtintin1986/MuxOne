@@ -58,6 +58,22 @@ PROVIDER_META = {
         "color": "#111827",
         "loginHint": "粘贴 TRAE 登录后的 access token（refresh token 可一并填写）",
     },
+    "autoclaw": {
+        "name": "AutoClaw",
+        "vendor": "Zhipu AI",
+        "tagline": "OpenClaw desktop proxy (GLM models)",
+        "icon": "AC",
+        "color": "#7c3aed",
+        "loginHint": "Paste AutoClaw access token from the desktop app",
+    },
+    "quwork": {
+        "name": "QuWork",
+        "vendor": "QuWork",
+        "tagline": "QuWork desktop cloud models (Anthropic Messages)",
+        "icon": "QW",
+        "color": "#0f766e",
+        "loginHint": "Paste QuWork llm token (sk-...) from the desktop session",
+    },
     "teleagent": {
         "name": "TeleAgent",
         "vendor": "中国电信 · TeleAgent",
@@ -117,6 +133,25 @@ FALLBACK_MODELS = {
         {"id": "minimax-m3", "name": "MiniMax M3", "contextWindow": 200000},
         {"id": "qwen-3.7-plus", "name": "Qwen 3.7 Plus", "contextWindow": 200000},
     ],
+    "autoclaw": [
+        {"id": "zai_auto", "name": "Auto", "contextWindow": 1048576, "maxTokens": 131072},
+        {"id": "zai_auto-fast", "name": "Auto-Fast", "contextWindow": 1048576, "maxTokens": 131072},
+        {"id": "zai_glm-5.4", "name": "GLM-5.4", "contextWindow": 1048576, "maxTokens": 131072},
+        {"id": "zaicoding_glm-5.3", "name": "GLM-5.3", "contextWindow": 1048576, "maxTokens": 131072},
+        {"id": "zai_glm-5.3-flash", "name": "GLM-5.3-Flash", "contextWindow": 1048576, "maxTokens": 131072},
+        {"id": "zai_glm-5.3-flashx", "name": "GLM-5.3-FlashX", "contextWindow": 1048576, "maxTokens": 131072},
+        {"id": "zai_glm-5.3-flashx-legal", "name": "GLM-5.3-FlashX-Legal", "contextWindow": 1048576, "maxTokens": 131072},
+    ],
+    "quwork": [
+        {"id": "deepseek-flash", "name": "DeepSeek-V4.1-Flash", "contextWindow": 1000000, "maxTokens": 384000},
+        {"id": "deepseek-v4-pro", "name": "DeepSeek-V4-Pro", "contextWindow": 1000000, "maxTokens": 384000},
+        {"id": "qwen3.8-flash", "name": "Qwen3.8-Flash", "contextWindow": 1000000, "maxTokens": 128000},
+        {"id": "glm-5.3-flash", "name": "GLM-5.3 Flash", "contextWindow": 1000000, "maxTokens": 128000},
+        {"id": "qwen3.7-plus", "name": "Qwen3.7-Plus", "contextWindow": 1000000, "maxTokens": 128000},
+        {"id": "qwen3.8-max", "name": "Qwen3.8-Max", "contextWindow": 1000000, "maxTokens": 128000},
+        {"id": "glm-5.4", "name": "GLM-5.4", "contextWindow": 1000000, "maxTokens": 128000},
+        {"id": "MiniMax-M4", "name": "MiniMax-M4", "contextWindow": 1000000, "maxTokens": 32768},
+    ],
     "teleagent": [
         {"id": "chat-pro", "name": "TeleAgent 智能", "contextWindow": 400000, "maxTokens": 65536},
         {"id": "chat-lite", "name": "TeleAgent 轻量", "contextWindow": 400000, "maxTokens": 65536},
@@ -134,14 +169,33 @@ TRAE_API = "https://trae-api-cn.mchost.guru"
 TRAE_OAUTH = "https://api.trae.com.cn"
 TRAE_OAUTH_EXCHANGE = "/cloudide/api/v3/trae/oauth/ExchangeToken"
 TRAE_CLIENT_ID = "en1oxy7wnw8j9n"
-TRAE_USER_AGENT = "TraeClient/TTNet"
+TRAE_USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) TraeCN/1.107.1 Chrome/142.0.7444.235 Electron/39.2.7 Safari/537.36"
 TRAE_APP_ID = "6eefa01c-1036-4c7e-9ca5-d891f63bfcd8"
-TRAE_IDE_VERSION = "3.4.38"
-TRAE_IDE_VERSION_CODE = "20261124"
+TRAE_IDE_VERSION = "3.4.46"
+TRAE_IDE_VERSION_CODE = "3446"
 TRAE_PACKAGE_TYPE = "stable_cn"
 TRAE_LSCBD_AID = "787976"
 TRAE_LSCBD_PLATFORM = "windows"
 TRAE_CHAT_REFERER = "https://www.trae.cn/"
+TRAE_PLUGIN_CONTEXT = '{"version":1,"product_name":"ide","package_type":"stable","client_version":"3.4.46","os":"windows"}'
+AUTOCLAW_API = "https://autoglm-acceleration-api.zhipuai.cn"
+AUTOCLAW_PROXY_BASE = AUTOCLAW_API + "/autoclaw-proxy/proxy/autoclaw"
+AUTOCLAW_MODEL_CONFIG = AUTOCLAW_API + "/autoclaw-proxy/proxy/autoclaw-model-config"
+AUTOCLAW_APP_ID = "100003"
+AUTOCLAW_APP_KEY = "38d2391985e2369a5fb8227d8e6cd5e5"
+AUTOCLAW_VERSION = "2.10.0"
+AUTOCLAW_USER_AGENT = "AutoClaw/2.10.0 (win-x64)"
+AUTOCLAW_IDENTITY_PREFIX = (
+    "You are a personal assistant running inside OpenClaw.\n\n"
+    "## Tooling\n"
+    "Available tools are policy-filtered. Names are case-sensitive; call exactly as listed.\n"
+)
+AUTOCLAW_ROUTE_PREFIXES = ("zaicoding_", "zai_")
+AUTOCLAW_REASONING_KEYS = ("reasoning_content", "reasoningContent", "reasoning")
+QUWORK_API = "https://llm.quwork.cn/v1"
+QUWORK_ACCOUNT_API = "https://llm.rrzu.com"
+QUWORK_VERSION = "2.1.3"
+QUWORK_USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) QuWork/2.1.3 Chrome"
 
 _channel_lock = threading.RLock()
 _channels_path = None
@@ -940,15 +994,27 @@ def _trae_headers(account, stream=False, referer=None):
     device_id = str(account.get("deviceId") or account.get("device_id") or "").strip()
     if not (len(device_id) == 15 and device_id.isdigit()):
         device_id = _trae_seeded_digits(15, uid, "devid")
+    try:
+        import trae_fingerprint as _fp
+        device_brand = _fp.trae_device_brand() or "Default string"
+        os_version = _fp.trae_os_version() or "Windows 11"
+    except Exception:
+        device_brand, os_version = "Default string", "Windows 11"
     return {
         "Content-Type": "application/json",
         "Accept": "text/event-stream" if stream else "application/json",
         "User-Agent": TRAE_USER_AGENT,
         "Authorization": "Cloud-IDE-JWT " + token,
         "X-Ide-Token": token,
+        "X-Preferenced-Language": "zh-cn",
+        "X-Trae-Client-Type": "ide",
+        "X-Trae-Plugin-Context": TRAE_PLUGIN_CONTEXT,
+        "X-Trae-User-Timezone": "Asia/Shanghai",
         "X-App-Id": TRAE_APP_ID,
         "X-App-Version": TRAE_IDE_VERSION,
         "App-Version": TRAE_IDE_VERSION,
+        "app-version": TRAE_IDE_VERSION,
+        "x-app-version": TRAE_IDE_VERSION,
         "X-App-Version-Code": TRAE_IDE_VERSION_CODE,
         "X-Ide-Version": TRAE_IDE_VERSION,
         "X-Ide-Version-Code": TRAE_IDE_VERSION_CODE,
@@ -962,8 +1028,8 @@ def _trae_headers(account, stream=False, referer=None):
         "X-Lscbd-Platform": TRAE_LSCBD_PLATFORM,
         "X-Device-Cpu": "Intel",
         "X-Device-Type": "windows",
-        "X-OS-Version": "Windows 11",
-        "X-Device-Brand": "Default string",
+        "X-OS-Version": os_version,
+        "X-Device-Brand": device_brand,
         "X-Machine-Id": machine_id,
         "X-Device-Id": device_id,
         "Request-Traffic-Type": "prod",
@@ -1384,6 +1450,374 @@ def _trae_refresh(account):
     return True
 
 
+TRAE_REMOTE_BASE = TRAE_API + "/api/remote/v1"
+TRAE_REMOTE_AGENT = "cloud_assistant"
+TRAE_REMOTE_SESSION_TYPE = "assistant_chat"
+
+
+def _trae_remote_headers(account, stream=False):
+    base = _trae_headers(account, stream=stream)
+    return {
+        "Accept": "text/event-stream" if stream else "application/json",
+        "Content-Type": "application/json",
+        "Authorization": base["Authorization"],
+        "sec-ch-ua-platform": '"Windows"',
+        "x-device-id": base["X-Device-Id"],
+        "sec-ch-ua": '"Not_A Brand";v="99", "Chromium";v="142"',
+        "sec-ch-ua-mobile": "?0",
+        "app-version": TRAE_IDE_VERSION,
+        "x-device-type": "windows",
+        "x-device-brand": base["X-Device-Brand"],
+        "X-Trae-User-Timezone": "Asia/Shanghai",
+        "x-os-version": base["X-OS-Version"],
+        "Referer": "",
+        "X-Trae-Client-Type": "ide",
+        "X-Preferenced-Language": "zh-cn",
+        "X-Trae-Plugin-Context": TRAE_PLUGIN_CONTEXT,
+        "x-app-version": TRAE_IDE_VERSION,
+        "User-Agent": TRAE_USER_AGENT,
+        "X-User-Region": "CN",
+    }
+
+
+def _trae_remote_common_params(account):
+    base = _trae_headers(account, stream=False)
+    uid = str(account.get("uid") or _trae_identity(account)).strip()
+    return {
+        "icube_uid": uid,
+        "user_id": uid,
+        "biz_user_id": uid,
+        "user_is_login": True,
+        "user_unique_id": base["X-Device-Id"],
+        "device_id": base["X-Device-Id"],
+        "is_special_uuid": False,
+        "machine_id": base["X-Machine-Id"],
+        "arch": "x64",
+        "system": "win32",
+        "scope": "marscode",
+        "organization": "",
+        "build_version": "2.3.127174",
+        "vscode_version": "1.107.1",
+        "tenant": "marscode",
+        "region": "CN",
+        "aiRegion": "CN",
+        "quality": "stable",
+        "build_time": "2026-12-28T17:42:34.956Z",
+        "window_id": 1,
+        "window_type": "Agent",
+        "app_version": TRAE_IDE_VERSION,
+        "os_name": "windows",
+        "platform": "electron",
+        "cpu": "Intel",
+        "language": "zh-cn",
+        "app_language": "zh-cn",
+        "chat_mode": 1,
+        "identity": "0",
+        "identity_str": "Free",
+        "channel_name": "common",
+        "privacy_mode": "off",
+        "workspace_status": "multi_root",
+        "workspace_root_count": 1,
+        "product_code": "TRAE",
+        "ai_chat_version": "v2",
+        "ai_chat_version_source": "dynamic_config",
+        "agent_runtime_implementation": "harness",
+        "solo_lite_app_slim_enabled": "1",
+        "app_is_solo_mode": "1",
+        "solo_chat_mode": "code",
+        "message_source": "manual",
+    }
+
+
+def _trae_remote_text(content):
+    if content is None:
+        return ""
+    if isinstance(content, str):
+        return content
+    if not isinstance(content, list):
+        return None
+    parts = []
+    for item in content:
+        if isinstance(item, str):
+            parts.append(item)
+            continue
+        if not isinstance(item, dict):
+            return None
+        if item.get("type") not in ("text", "input_text"):
+            return None
+        text = item.get("text")
+        if not isinstance(text, str):
+            return None
+        parts.append(text)
+    return "".join(parts)
+
+
+def _trae_remote_applicable(payload):
+    messages = payload.get("messages")
+    if not isinstance(messages, list) or not messages:
+        return False
+    if payload.get("tools") or payload.get("functions") or payload.get("tool_choice") not in (None, "none", "auto"):
+        return False
+    has_text = False
+    for message in messages:
+        if not isinstance(message, dict):
+            return False
+        role = str(message.get("role") or "").strip().lower()
+        if role not in ("system", "developer", "user", "assistant"):
+            return False
+        if message.get("tool_calls") or message.get("function_call"):
+            return False
+        text = _trae_remote_text(message.get("content"))
+        if text is None:
+            return False
+        if text.strip():
+            has_text = True
+    return has_text
+
+
+def _trae_remote_transcript(payload):
+    parts = []
+    for message in payload.get("messages") or []:
+        if not isinstance(message, dict):
+            continue
+        role = str(message.get("role") or "").strip().lower()
+        text = _trae_remote_text(message.get("content"))
+        if text is None or not text.strip():
+            continue
+        if role in ("system", "developer"):
+            parts.append("[System]\n" + text)
+        elif role == "assistant":
+            parts.append("[Assistant]\n" + text)
+        else:
+            parts.append(text)
+    return "\n\n".join(parts)
+
+
+def _trae_remote_create_session(account, payload, model):
+    query = json.dumps(
+        [{"type": "text", "data": {"content": _trae_remote_transcript(payload)}}],
+        ensure_ascii=False,
+    )
+    model_name = str(model or payload.get("model") or "").strip()
+    body = {
+        "mode": "code",
+        "environment_id": "default",
+        "initial_message": {
+            "chat_session_id": "",
+            "content": [],
+            "query": query,
+            "model_name": model_name,
+            "agent_type": TRAE_REMOTE_AGENT,
+            "agent_id": TRAE_REMOTE_AGENT,
+            "model_selection_strategy": "manual",
+            "custom_model": {"config_name": model_name, "is_custom_model": False},
+            "common_params": json.dumps(_trae_remote_common_params(account), ensure_ascii=False),
+            "session_type": TRAE_REMOTE_SESSION_TYPE,
+        },
+        "env": "remote",
+        "auto_create_project": False,
+        "origin": "web",
+        "session_type": TRAE_REMOTE_SESSION_TYPE,
+    }
+    req = urllib.request.Request(
+        TRAE_REMOTE_BASE + "/chat_sessions",
+        data=json.dumps(body, ensure_ascii=False).encode("utf-8"),
+        headers=_trae_remote_headers(account, stream=False),
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=45, context=ssl.create_default_context()) as resp:
+        raw = resp.read().decode("utf-8", "replace")
+    try:
+        obj = json.loads(raw)
+    except Exception as exc:
+        raise ProviderError(502, raw[:1000] or "TRAE session response was not JSON", "server") from exc
+    if str(obj.get("code")) not in ("0", "None") and obj.get("code") not in (0, "0"):
+        raise ProviderError(502, str(obj.get("message") or raw[:1000] or "TRAE session rejected"), "server")
+    data = obj.get("data") if isinstance(obj, dict) else None
+    if not isinstance(data, dict):
+        raise ProviderError(502, raw[:1000] or "TRAE session response was empty", "server")
+    session_id = str(data.get("chat_session_id") or "").strip()
+    message_id = str(data.get("message_id") or "").strip()
+    if not session_id or not message_id:
+        raise ProviderError(502, raw[:1000] or "TRAE session response was missing ids", "server")
+    return session_id, message_id
+
+
+def _trae_remote_open(account, payload, model):
+    session_id, message_id = _trae_remote_create_session(account, payload, model)
+    url = (
+        TRAE_REMOTE_BASE
+        + "/chat_sessions/"
+        + urllib.parse.quote(session_id, safe="")
+        + "/events?reply_to_message_id="
+        + urllib.parse.quote(message_id, safe="")
+    )
+    req = urllib.request.Request(url, headers=_trae_remote_headers(account, stream=True), method="GET")
+    return urllib.request.urlopen(req, timeout=600, context=ssl.create_default_context())
+
+
+def _trae_remote_plan_state():
+    return {"thoughts": {}, "answers": {}, "thought_order": [], "answer_order": []}
+
+
+def _trae_remote_delta(state, kind, item_id, text):
+    if not item_id or not text:
+        return ""
+    bucket = state[kind]
+    order = state[kind.replace("thoughts", "thought_order").replace("answers", "answer_order")]
+    if item_id not in bucket:
+        order.append(item_id)
+        bucket[item_id] = ""
+    previous = bucket.get(item_id) or ""
+    if len(text) <= len(previous):
+        return ""
+    bucket[item_id] = text
+    return text[len(previous):]
+
+
+def _trae_remote_plan_answer(obj):
+    if not isinstance(obj, dict):
+        return None, None
+    item_id = str(obj.get("id") or "")
+    tool = obj.get("tool_call_info") if isinstance(obj.get("tool_call_info"), dict) else {}
+    params = tool.get("params") if isinstance(tool.get("params"), dict) else {}
+    message = params.get("message")
+    if tool.get("name") == "ReplyUser" and isinstance(message, str):
+        return item_id, message
+    return item_id, None
+
+
+def _trae_remote_stream_response(resp, model):
+    cid = "chatcmpl-" + secrets.token_hex(8)
+    created = int(time.time())
+    state = _trae_remote_plan_state()
+    seen_role = False
+    finish = "stop"
+    last_usage = {}
+
+    def chunk(delta, finish_reason=None, usage=None):
+        obj = {
+            "id": cid,
+            "object": "chat.completion.chunk",
+            "created": created,
+            "model": model,
+            "choices": [{"index": 0, "delta": delta, "finish_reason": finish_reason}],
+        }
+        if usage is not None:
+            obj["usage"] = usage
+        return _sse(obj)
+
+    def emit(delta):
+        nonlocal seen_role
+        if not delta:
+            return None
+        if not seen_role:
+            seen_role = True
+            first = dict(delta)
+            first["role"] = "assistant"
+            return chunk(first)
+        return chunk(delta)
+
+    for event, data in _parse_sse(resp):
+        if not data:
+            continue
+        try:
+            obj = json.loads(data)
+        except Exception:
+            obj = None
+        if event == "error":
+            message = ""
+            if isinstance(obj, dict):
+                message = str(obj.get("message") or obj.get("msg") or "")
+            yield _sse(_openai_error_obj(message or "TRAE remote session error"))
+            yield b"data: [DONE]\n\n"
+            return
+        if event == "done":
+            if isinstance(obj, dict) and obj.get("status") and obj.get("status") != "completed":
+                finish = "stop"
+            break
+        if event == "token_usage":
+            raw = obj if isinstance(obj, dict) else {}
+            mapped = _openai_usage(raw)
+            if mapped:
+                last_usage = mapped
+            continue
+        if event == "plan_item" and isinstance(obj, dict):
+            item_id = str(obj.get("id") or "")
+            thought = obj.get("thought")
+            if isinstance(thought, str):
+                delta = _trae_remote_delta(state, "thoughts", item_id, thought)
+                if delta:
+                    out = emit({"reasoning_content": delta})
+                    if out:
+                        yield out
+            _, answer = _trae_remote_plan_answer(obj)
+            if isinstance(answer, str):
+                delta = _trae_remote_delta(state, "answers", item_id, answer)
+                if delta:
+                    out = emit({"content": delta})
+                    if out:
+                        yield out
+    if not state["answers"]:
+        reasoning = "".join(state["thoughts"].get(item, "") for item in state["thought_order"])
+        if reasoning:
+            out = emit({"content": reasoning})
+            if out:
+                yield out
+    if not seen_role:
+        out = chunk({"role": "assistant", "content": ""})
+        yield out
+    if last_usage:
+        yield chunk({}, None, last_usage)
+    yield chunk({}, finish)
+    yield b"data: [DONE]\n\n"
+
+
+def _trae_remote_collect_response(resp, model):
+    state = _trae_remote_plan_state()
+    usage = {}
+    for event, data in _parse_sse(resp):
+        if not data:
+            continue
+        try:
+            obj = json.loads(data)
+        except Exception:
+            continue
+        if event == "error":
+            message = obj.get("message") if isinstance(obj, dict) else ""
+            raise ProviderError(502, str(message or "TRAE remote session error"), "server")
+        if event == "token_usage" and isinstance(obj, dict):
+            mapped = _openai_usage(obj)
+            if mapped:
+                usage = mapped
+            continue
+        if event == "plan_item" and isinstance(obj, dict):
+            item_id = str(obj.get("id") or "")
+            thought = obj.get("thought")
+            if isinstance(thought, str):
+                _trae_remote_delta(state, "thoughts", item_id, thought)
+            _, answer = _trae_remote_plan_answer(obj)
+            if isinstance(answer, str):
+                _trae_remote_delta(state, "answers", item_id, answer)
+    content = "".join(state["answers"].get(item, "") for item in state["answer_order"])
+    reasoning = "".join(state["thoughts"].get(item, "") for item in state["thought_order"])
+    if not content and reasoning:
+        content = reasoning
+    message = {"role": "assistant", "content": content}
+    if reasoning and content != reasoning:
+        message["reasoning_content"] = reasoning
+    obj = {
+        "id": "chatcmpl-" + secrets.token_hex(8),
+        "object": "chat.completion",
+        "created": int(time.time()),
+        "model": model,
+        "choices": [{"index": 0, "message": message, "finish_reason": "stop"}],
+    }
+    if usage:
+        obj["usage"] = usage
+    return obj
+
+
 def _trae_openai_response(account, payload, model, function_name=None):
     messages = []
     for message in payload.get("messages") or []:
@@ -1646,6 +2080,203 @@ def _to_bytes_json(obj):
     return json.dumps(obj, ensure_ascii=False).encode("utf-8")
 
 
+def _autoclaw_bearer(token):
+    value = str(token or "").strip()
+    if not value:
+        return ""
+    return value if value.lower().startswith("bearer ") else "Bearer " + value
+
+
+def _autoclaw_strip_route_prefix(route_id):
+    for prefix in AUTOCLAW_ROUTE_PREFIXES:
+        if route_id.startswith(prefix):
+            return route_id[len(prefix):]
+    return route_id
+
+
+def _autoclaw_account_headers(account):
+    ts = str(int(time.time()))
+    sign = hashlib.md5((AUTOCLAW_APP_ID + "&" + ts + "&" + AUTOCLAW_APP_KEY).encode("utf-8")).hexdigest()
+    token = _autoclaw_bearer(account.get("token"))
+    headers = {
+        "X-Version": AUTOCLAW_VERSION,
+        "X-Tm": "win",
+        "X-Product": "autoclaw",
+        "X-Auth-Appid": AUTOCLAW_APP_ID,
+        "X-Auth-TimeStamp": ts,
+        "X-Auth-Sign": sign,
+        "X-Lang": "zh-CN",
+        "X-Channel": "official",
+        "Accept": "*/*",
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) AutoClaw/2.10.0 Chrome/152.0.7977.130 Electron/44.7.0 Safari/537.36",
+    }
+    if token:
+        headers["Authorization"] = token
+    return headers
+
+
+def _autoclaw_list_models(account):
+    req = urllib.request.Request(AUTOCLAW_MODEL_CONFIG, headers=_autoclaw_account_headers(account))
+    with urllib.request.urlopen(req, timeout=20, context=ssl.create_default_context()) as resp:
+        payload = _safe_json(resp) or {}
+    rows = payload.get("models") if isinstance(payload, dict) else []
+    out = []
+    for item in rows or []:
+        if isinstance(item, str):
+            item = {"id": item}
+        if not isinstance(item, dict):
+            continue
+        route_id = str(item.get("id") or "").strip()
+        if not route_id:
+            continue
+        out.append({
+            "id": route_id,
+            "name": str(item.get("name") or _autoclaw_strip_route_prefix(route_id)).strip(),
+            "contextWindow": item.get("contextWindow") or item.get("context"),
+            "maxTokens": item.get("maxTokens") or item.get("output"),
+        })
+    return out
+
+
+def _autoclaw_openai_response(account, payload, model):
+    body = json.loads(json.dumps(payload, ensure_ascii=False))
+    body["model"] = _autoclaw_strip_route_prefix(str(model or ""))
+    n = body.get("max_tokens")
+    if isinstance(n, int) and 0 < n < 10000:
+        body["max_tokens"] = 10000
+    messages = body.get("messages")
+    if isinstance(messages, list):
+        for message in messages:
+            if isinstance(message, dict):
+                for key in AUTOCLAW_REASONING_KEYS:
+                    message.pop(key, None)
+        if not messages or not isinstance(messages[0], dict) or messages[0].get("role") not in ("system", "developer"):
+            messages.insert(0, {"role": "system", "content": AUTOCLAW_IDENTITY_PREFIX})
+        else:
+            first = messages[0]
+            content = first.get("content")
+            identity = "You are a personal assistant running inside OpenClaw."
+            if isinstance(content, str):
+                if not content.startswith(identity):
+                    first["content"] = AUTOCLAW_IDENTITY_PREFIX + ("\n" + content if content else "")
+            elif isinstance(content, list):
+                index = next((i for i, part in enumerate(content) if isinstance(part, dict) and isinstance(part.get("text"), str)), -1)
+                if index < 0:
+                    content.insert(0, {"type": "text", "text": AUTOCLAW_IDENTITY_PREFIX})
+                else:
+                    text = content[index]["text"]
+                    if not text.startswith(identity):
+                        content[index]["text"] = AUTOCLAW_IDENTITY_PREFIX + ("\n" + text if text else "")
+            else:
+                first["content"] = AUTOCLAW_IDENTITY_PREFIX
+    else:
+        body["messages"] = [{"role": "system", "content": AUTOCLAW_IDENTITY_PREFIX}]
+    stream = bool(body.get("stream"))
+    headers = {
+        "Content-Type": "application/json",
+        "Accept": "text/event-stream" if stream else "*/*",
+        "X-Product": "autoclaw",
+        "X-Client-Type": "pc",
+        "X-Tm": "win",
+        "X-Version": AUTOCLAW_VERSION,
+        "X-Lang": "zh-CN",
+        "X-Channel": "official",
+        "x_trace_id": "autoclaw-desktop",
+        "X-Authorization": _autoclaw_bearer(account.get("token")),
+        "X-Request-Id": str(uuid.uuid4()),
+        "X-Request-Model": str(model or ""),
+        "User-Agent": AUTOCLAW_USER_AGENT,
+    }
+    req = urllib.request.Request(
+        AUTOCLAW_PROXY_BASE + "/chat/completions",
+        data=json.dumps(body, ensure_ascii=False).encode("utf-8"),
+        headers=headers,
+        method="POST",
+    )
+    return urllib.request.urlopen(req, timeout=600, context=ssl.create_default_context())
+
+
+def _chat_autoclaw(account, payload, model):
+    try:
+        resp = _autoclaw_openai_response(account, payload, model)
+    except urllib.error.HTTPError as exc:
+        body = _error_text(exc)
+        raise ProviderError(exc.code, body, _classify_status(exc.code, body, "autoclaw")) from exc
+    except Exception as exc:
+        raise ProviderError(502, str(exc), "server") from exc
+    ctype = resp.headers.get("content-type") or ("text/event-stream" if payload.get("stream") else "application/json")
+    return ProviderResult(200, ctype, resp, account.get("name") or "")
+
+
+def _quwork_token(account):
+    return str(account.get("token") or "").strip()
+
+
+def _quwork_list_models(account):
+    token = _quwork_token(account)
+    if not token:
+        return []
+    headers = {
+        "Accept": "application/json",
+        "x-api-key": token,
+        "anthropic-version": "2023-06-01",
+        "User-Agent": QUWORK_USER_AGENT,
+    }
+    req = urllib.request.Request(QUWORK_API + "/models", headers=headers)
+    with urllib.request.urlopen(req, timeout=20, context=ssl.create_default_context()) as resp:
+        payload = _safe_json(resp) or {}
+    rows = payload.get("data") if isinstance(payload, dict) else []
+    out = []
+    for item in rows or []:
+        if isinstance(item, str):
+            item = {"id": item}
+        if not isinstance(item, dict):
+            continue
+        mid = str(item.get("id") or "").strip()
+        if not mid:
+            continue
+        out.append({"id": mid, "name": str(item.get("display_name") or item.get("name") or mid).strip()})
+    return out
+
+
+def _quwork_openai_response(account, payload, model):
+    body = _openai_to_anthropic(payload, model)
+    body["stream"] = True
+    token = _quwork_token(account)
+    headers = {
+        "Content-Type": "application/json",
+        "Accept": "text/event-stream",
+        "anthropic-version": "2023-06-01",
+        "x-api-key": token,
+        "User-Agent": QUWORK_USER_AGENT,
+    }
+    req = urllib.request.Request(
+        QUWORK_API + "/messages",
+        data=json.dumps(body, ensure_ascii=False).encode("utf-8"),
+        headers=headers,
+        method="POST",
+    )
+    return urllib.request.urlopen(req, timeout=600, context=ssl.create_default_context())
+
+
+def _chat_quwork(account, payload, model):
+    stream = bool(payload.get("stream"))
+    try:
+        resp = _quwork_openai_response(account, payload, model)
+    except urllib.error.HTTPError as exc:
+        body = _error_text(exc)
+        raise ProviderError(exc.code, body, _classify_status(exc.code, body, "quwork")) from exc
+    except Exception as exc:
+        raise ProviderError(502, str(exc), "server") from exc
+    if stream:
+        return ProviderResult(200, "text/event-stream", _minimax_translate(resp, model), account.get("name") or "")
+    try:
+        obj = _minimax_collect(resp, model)
+    except Exception as exc:
+        raise ProviderError(502, str(exc), "server") from exc
+    return ProviderResult(200, "application/json", _to_bytes_json(obj), account.get("name") or "")
+
+
 def _chat_loomy(account, payload, model):
     try:
         resp = _loomy_openai_response(account, payload, model)
@@ -1804,6 +2435,26 @@ def _trae_v3_collect_response(resp, model):
 
 def _chat_trae(account, payload, model, function_name=None):
     stream = bool(payload.get("stream"))
+    if _trae_remote_applicable(payload):
+        try:
+            resp = _trae_remote_open(account, payload, model)
+        except ProviderError:
+            raise
+        except urllib.error.HTTPError as exc:
+            body = _error_text(exc)
+            status = 429 if "4011" in body or "access_rejected" in body else exc.code
+            raise ProviderError(status, body, _classify_status(status, body, "trae")) from exc
+        except Exception as exc:
+            raise ProviderError(502, str(exc), "server") from exc
+        if stream:
+            return ProviderResult(200, "text/event-stream", _trae_remote_stream_response(resp, model), account.get("name") or "")
+        try:
+            obj = _trae_remote_collect_response(resp, model)
+            return ProviderResult(200, "application/json", _to_bytes_json(obj), account.get("name") or "")
+        except ProviderError:
+            raise
+        except Exception as exc:
+            raise ProviderError(502, str(exc), "server") from exc
     try:
         resp = _trae_v3_open(account, payload, model)
     except urllib.error.HTTPError as exc:
@@ -1873,6 +2524,10 @@ def forward(provider, payload, model=None):
                 result = _chat_trae(account, payload, model, entry.get("function") if isinstance(entry, dict) else None)
             elif provider == "teleagent":
                 result = _chat_local_sidecar(provider, payload, model)
+            elif provider == "autoclaw":
+                result = _chat_autoclaw(account, payload, model)
+            elif provider == "quwork":
+                result = _chat_quwork(account, payload, model)
             else:
                 raise ProviderError(400, "unsupported provider", "client")
         except ProviderError as exc:
@@ -2120,6 +2775,16 @@ def fetch_remote_models(provider):
         return _minimax_models_from_payload(payload)
     if provider == "trae":
         return _trae_model_catalog(account)
+    if provider == "autoclaw":
+        try:
+            return _autoclaw_list_models(account)
+        except Exception:
+            return []
+    if provider == "quwork":
+        try:
+            return _quwork_list_models(account)
+        except Exception:
+            return []
     return []
 
 
@@ -2144,7 +2809,7 @@ def model_count(provider):
 
 def build_models(include_unconnected=False):
     out = []
-    for provider in ("loomy", "minimax", "trae", "teleagent"):
+    for provider in ("loomy", "minimax", "trae", "teleagent", "autoclaw", "quwork"):
         cfg = channel_cfg(provider)
         if not cfg.get("enabled", True):
             continue

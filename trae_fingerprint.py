@@ -314,10 +314,8 @@ def _win_hardware_brand() -> str:
         import winreg  # 仅 Windows 可用
         with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE,
                             r"HARDWARE\DESCRIPTION\System\BIOS") as key:
-            maker = str(winreg.QueryValueEx(key, "SystemManufacturer")[0] or "").strip()
             model = str(winreg.QueryValueEx(key, "SystemProductName")[0] or "").strip()
-        brand = " ".join(x for x in (maker, model) if x).strip()
-        return brand or "Default string"
+        return model or "Default string"
     except Exception:
         return "Default string"
 
@@ -343,8 +341,6 @@ def _win_os_version() -> str:
                 build = 0
         if build >= 22000 and product.startswith("Windows 10"):
             product = product.replace("Windows 10", "Windows 11", 1)
-        if edition and edition.lower() not in product.lower():
-            product = "%s %s" % (product, edition)
     except Exception:
         pass
     return product or "Windows"
@@ -370,9 +366,9 @@ def trae_device_headers(uid: str) -> dict:
         "X-Device-Cpu": "Intel",
         "X-Device-Id": trae_device_id(uid),
         "X-Machine-Id": trae_machine_id(uid),
-        "X-Device-Brand": urllib.parse.quote(trae_device_brand(), safe=""),
+        "X-Device-Brand": trae_device_brand(),
         "X-Device-Type": "windows",
-        "X-Os-Version": urllib.parse.quote(trae_os_version(), safe=""),
+        "X-Os-Version": trae_os_version(),
     }
 
 

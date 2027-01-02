@@ -11,6 +11,8 @@ PROVIDER_DISPLAY = {
     "scnet": "曙光 (MuxOne)",
     "dumate": "DuMate (MuxOne)",
     "teleagent": "TeleAgent (MuxOne)",
+    "autoclaw": "AutoClaw (MuxOne)",
+    "quwork": "QuWork (MuxOne)",
 }
 
 DEFAULT_LIMITS = {
@@ -20,6 +22,8 @@ DEFAULT_LIMITS = {
     "scnet": (1000000, 131072),
     "dumate": (192000, 128000),
     "teleagent": (400000, 65536),
+    "autoclaw": (1048576, 131072),
+    "quwork": (1000000, 384000),
 }
 
 

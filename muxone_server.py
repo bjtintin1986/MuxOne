@@ -897,7 +897,7 @@ async function verifyCode(){const phone=document.getElementById('phone').value.t
 def split_model(model):
     if isinstance(model, str) and "/" in model:
         provider, submodel = model.split("/", 1)
-        if provider in ("scnet", "dumate", "trae", "loomy", "minimax", "teleagent") and submodel:
+        if provider in ("scnet", "dumate", "trae", "loomy", "minimax", "teleagent", "autoclaw", "quwork") and submodel:
             return provider, submodel
     return "scnet", model
 

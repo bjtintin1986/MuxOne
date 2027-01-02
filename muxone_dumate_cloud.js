@@ -4,7 +4,10 @@ const os = require("os");
 const path = require("path");
 const crypto = require("crypto");
 
-const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) DuMate/1.0.105 Chrome/130.0.0.0 Electron/33.0.0 Safari/537.36";
+const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) qianfan-desktop-app/1.0.105 Chrome/150.0.7871.114 Electron/43.1.1 Safari/537.36";
+const DUMATE_CLIENT_TYPE = "desktop";
+const DUMATE_DEVICE_ID = "1|windows.919cd9b88e838dc74f3b2f6c089e7b0e087d84eb8d3ffe99e4c0fe62be914237";
+const DUMATE_CHANNEL = "1064559j";
 const BASES = ["https://console.bce.baidu.com", "https://dumate.baidu.com"];
 const SKIP_DOMAINS = new Set([".hm.baidu.com", "hao123.com", ".hao123.com", "yoojia.com", ".yoojia.com", "xlab.baidu.com"]);
 
@@ -75,6 +78,9 @@ async function consoleRequest(cookies, api, opts = {}) {
       Accept: "application/json",
       Referer: base + "/",
       Origin: base,
+      "X-Dumate-Client-Type": DUMATE_CLIENT_TYPE,
+      "X-Dumate-Device-Id": DUMATE_DEVICE_ID,
+      "X-Dumate-Channel": DUMATE_CHANNEL,
     };
     if (method !== "GET") {
       header["Content-Type"] = "application/json";

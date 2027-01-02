@@ -50,8 +50,8 @@ UPLOAD_COMMIT_PATH = "/api/ide/v1/commit_resource_upload_result"
 DEFAULT_BASE_KEY_HEX = (
     "6195f24ca4d430f8a4833de7db8dac37d148a084e7464a351ffa68585c16b955"
 )
-CLIENT_VERSION = "3.4.38"
-CLIENT_VERSION_CODE = "20261124"
+CLIENT_VERSION = "3.4.46"
+CLIENT_VERSION_CODE = "3446"
 APP_ID = "6eefa01c-1036-4c7e-9ca5-d891f63bfcd8"
 
 HISTORICAL_IMAGE_PLACEHOLDER = "[历史图片（早前轮次已发过，本轮未重新附上）]"
@@ -436,7 +436,7 @@ def build_headers(account, request_pin=None, requested_at=None, *,
     trace = uuid.uuid4().hex
     span = uuid.uuid4().hex[:16]
     try:
-        brand = urllib.parse.quote(str(fp.trae_device_brand() or "All Series"), safe="")
+        brand = str(fp.trae_device_brand() or "All Series")
         os_ver = str(fp.trae_os_version() or "Windows 11 Pro")
     except Exception:                                  # noqa: BLE001
         brand, os_ver = "All Series", "Windows 11 Pro"
@@ -447,10 +447,16 @@ def build_headers(account, request_pin=None, requested_at=None, *,
         "Authorization": "Cloud-IDE-JWT " + token,
         "X-Cloudide-Token": token,
         "X-Ide-Token": token,
+        "X-Preferenced-Language": "zh-cn",
+        "X-Trae-Client-Type": "ide",
+        "X-Trae-Plugin-Context": '{"version":1,"product_name":"ide","package_type":"stable","client_version":"3.4.46","os":"windows"}',
+        "X-Trae-User-Timezone": "Asia/Shanghai",
         "X-Uid": uid,
         "X-App-Id": APP_ID,
         "App-Version": version,
+        "app-version": version,
         "X-App-Version": version,
+        "x-app-version": version,
         "X-Ide-Version": version,
         "X-Ide-Version-Code": code,
         "X-App-Version-Code": code,
